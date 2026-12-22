@@ -1,6 +1,6 @@
 # Uma imagem só: interface, API, fila e OCR. O que é da pessoa fica fora, em /dados.
 
-FROM node:24-slim AS interface
+FROM node:26-slim AS interface
 WORKDIR /interface
 COPY interface/package.json interface/package-lock.json ./
 RUN npm ci --no-audit --no-fund
