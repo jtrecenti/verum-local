@@ -13,7 +13,8 @@ export function Inicio() {
   const config = useQuery({ queryKey: ["config"], queryFn: () => api<Configuracoes>("/configuracoes") });
   const exemplos = useMutation({
     mutationFn: () => api<{ tema_id: number }>("/exemplos", { metodo: "POST" }),
-    onSuccess: async (r) => { await qc.invalidateQueries(); ir(`/temas/${r.tema_id}/documentos`); },
+    // primeiro sair daqui: com um tema na lista, o próprio Início redireciona para o painel
+    onSuccess: async (r) => { await ir(`/temas/${r.tema_id}/documentos`); void qc.invalidateQueries(); },
   });
   if (temas.error) return <Erro erro={temas.error} />;
   if (!temas.data || !config.data) return <Carregando />;

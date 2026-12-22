@@ -16,10 +16,9 @@ export function NovoTema({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
   const criar = useMutation({
     mutationFn: () => api<Tema>("/temas", { corpo: { nome, modelo_pronto: pronto || null } }),
     onSuccess: async (t) => {
-      await qc.invalidateQueries({ queryKey: ["temas"] });
-      localStorage.setItem("verum-tema", String(t.id));
       setNome(""); setPronto(""); aoFechar();
-      ir(`/temas/${t.id}/${pronto ? "documentos" : "dicionario"}`);
+      await ir(`/temas/${t.id}/${pronto ? "documentos" : "dicionario"}`);
+      void qc.invalidateQueries();
     },
   });
   return (

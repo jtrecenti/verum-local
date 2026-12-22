@@ -47,7 +47,7 @@ export function PaginaDoPdf({ documento, paginas, pagina, trecho, aoMudar }: {
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className="min-h-0 flex-1 overflow-auto p-4" tabIndex={0} role="region" aria-label="Conteúdo da página">
         {modo === "imagem" ? (
           <div className="relative mx-auto bg-white shadow-md" style={{ width: `${zoom * 100}%`, maxWidth: `${zoom * 820}px` }}>
             <img src={`/api/documentos/${documento}/paginas/${pagina}.png?largura=${zoom > 1.4 ? 2000 : 1200}`} alt={`Página ${pagina} do documento`} className="block w-full" />

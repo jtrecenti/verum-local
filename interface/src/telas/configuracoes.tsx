@@ -66,7 +66,7 @@ function Chave({ p }: { p: Provedor }) {
   );
 }
 
-function ModeloPadrao({ d }: { d: Dados }) {
+function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalvar: (v: boolean) => void }) {
   const qc = useQueryClient();
   const p = d.preferencias;
   const [provedor, setProvedor] = useState(p.provedor);
@@ -86,11 +86,11 @@ function ModeloPadrao({ d }: { d: Dados }) {
       if (janela) corpo.janelas = { ...p.janelas, [chave]: Number(janela) };
       return api("/configuracoes", { metodo: "PATCH", corpo });
     },
-    onSuccess: () => { setPreco(null); setJanela(""); void qc.invalidateQueries(); },
+    onSuccess: () => { setPreco(null); setJanela(""); aoSalvar(true); void qc.invalidateQueries(); },
   });
   const sugestoes = [...new Set([...(x?.modelos.map((m) => m.id) ?? []), ...(lista.data?.modelos ?? [])])];
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); salvar.mutate(); }}>
+    <form className="space-y-4" onChange={() => aoSalvar(false)} onSubmit={(e) => { e.preventDefault(); salvar.mutate(); }}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo rotulo="Provedor">{(id) => <select id={id} className="campo" value={provedor} onChange={(e) => { setProvedor(e.target.value); setModelo(d.provedores.find((v) => v.id === e.target.value)?.modelos[0]?.id ?? ""); setPreco(null); }}>
           {!provedor && <option value="">Escolha</option>}{d.provedores.map((v) => <option key={v.id} value={v.id} disabled={!v.disponivel}>{v.nome}{v.disponivel ? "" : " (sem chave)"}</option>)}</select>}</Campo>
@@ -113,7 +113,7 @@ function ModeloPadrao({ d }: { d: Dados }) {
         </div>
       )}
       <Erro erro={salvar.error} />
-      <div className="flex items-center gap-3"><Botao type="submit" estilo="principal" ocupado={salvar.isPending} disabled={!provedor || !modelo}>Salvar modelo</Botao>{salvar.isSuccess && <span role="status" className="flex items-center gap-1 text-certo"><CheckCircle2 className="size-4" aria-hidden />Salvo</span>}</div>
+      <div className="flex items-center gap-3"><Botao type="submit" estilo="principal" ocupado={salvar.isPending} disabled={!provedor || !modelo}>Salvar modelo</Botao>{salvo && <span role="status" className="flex items-center gap-1 text-certo"><CheckCircle2 className="size-4" aria-hidden />Salvo</span>}</div>
     </form>
   );
 }
@@ -176,7 +176,7 @@ function Dados_() {
       </div>
       <Dialogo aberto={!!arquivo || !!voltar} titulo="Trocar os dados atuais?" aoFechar={() => { setArquivo(null); setVoltar(null); }}>
         <p>{arquivo ? <>Tudo que está no Verum agora será trocado pelo conteúdo de <strong>{arquivo.name}</strong>.</> : "Dicionários, extrações e revisões voltam a ser como eram nesta cópia. Documentos enviados depois dela saem da lista."} O estado atual fica guardado na pasta copias.</p>
-        <div className="mt-6 flex justify-end gap-2"><Botao onClick={() => { setArquivo(null); setVoltar(null); }}>Cancelar</Botao><Botao estilo="perigo" ocupado={restaurar.isPending} onClick={() => restaurar.mutate()}>Trocar</Botao></div>
+        <div className="mt-6 flex justify-end gap-2"><Botao onClick={() => { setArquivo(null); setVoltar(null); }}>Cancelar</Botao><Botao estilo="perigo" ocupado={restaurar.isPending} onClick={() => restaurar.mutate()}>Trocar os dados</Botao></div>
       </Dialogo>
     </div>
   );
@@ -220,6 +220,8 @@ function Temas() {
 }
 
 export function Configuracoes() {
+  // Fica aqui porque o formulário renasce quando o modelo salvo muda, e o aviso sumiria com ele.
+  const [salvo, setSalvo] = useState(false);
   const { data: d, error } = useQuery({ queryKey: ["config"], queryFn: () => api<Dados>("/configuracoes") });
   if (error) return <Erro erro={error} />;
   if (!d) return <Carregando />;
@@ -227,7 +229,7 @@ export function Configuracoes() {
     <>
       <Cabecalho titulo="Configurações" />
       <Secao titulo="Chaves de API" descricao="Você usa a sua própria conta e paga direto ao provedor."><ul className="divide-y divide-linha">{d.provedores.filter((p) => p.chave).map((p) => <Chave key={p.id} p={p} />)}</ul></Secao>
-      <Secao titulo="Modelo padrão" descricao="Usado nas extrações, na montagem do dicionário e nas regras."><ModeloPadrao key={`${d.preferencias.provedor}:${d.preferencias.modelo}`} d={d} /></Secao>
+      <Secao titulo="Modelo padrão" descricao="Usado nas extrações, na montagem do dicionário e nas regras."><ModeloPadrao key={`${d.preferencias.provedor}:${d.preferencias.modelo}`} d={d} salvo={salvo} aoSalvar={setSalvo} /></Secao>
       <Secao titulo="Limites"><Limites d={d} /></Secao>
       <Secao titulo="Armazenamento" descricao="Onde estão os seus dados e como não perdê-los."><Dados_ /></Secao>
       {d.temas > 0 && <Secao titulo="Temas"><Temas /></Secao>}

@@ -14,7 +14,8 @@ export function DialogoExtrair({ tema, documentos, aoFechar, aoComecar }: { tema
   const atual = escolha || (p?.provedor ? `${p.provedor}|${p.modelo}` : "");
   const [provedor = "", modelo = ""] = atual.split(/\|(.*)/s);
   const corpo = { tema_id: tema, documentos, provedor, modelo };
-  const est = useQuery({ queryKey: ["estimativa", corpo], queryFn: () => api<Estimativa>("/lotes/estimar", { corpo }), enabled: !!modelo, retry: false });
+  // Sem cache: o que falta extrair e o gasto mudam a cada lote.
+  const est = useQuery({ queryKey: ["estimativa", corpo], queryFn: () => api<Estimativa>("/lotes/estimar", { corpo }), enabled: !!modelo, retry: false, staleTime: 0, gcTime: 0 });
   const comecar = useMutation({
     mutationFn: () => api("/lotes", { corpo }),
     onSuccess: async () => { await qc.invalidateQueries(); aoComecar(); },

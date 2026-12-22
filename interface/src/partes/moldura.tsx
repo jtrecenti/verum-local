@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { BookOpenText, ClipboardCheck, Download, FileStack, LayoutDashboard, LifeBuoy, ListChecks, type LucideIcon, Menu, Plus, Settings } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { api, type Configuracoes, type Tema } from "@/lib/api";
 import { usd } from "@/lib/formato";
@@ -26,6 +26,8 @@ export function Moldura() {
   const config = useQuery({ queryKey: ["config"], queryFn: () => api<Configuracoes>("/configuracoes") });
   const lembrado = tema ?? localStorage.getItem("verum-tema") ?? "";
   const atual = temas.data?.find((t) => String(t.id) === lembrado) ?? temas.data?.[0];
+  // Configurações e Ajuda não têm tema no endereço: o menu continua no último visitado.
+  useEffect(() => { if (tema) localStorage.setItem("verum-tema", tema); }, [tema]);
   const base = atual ? `/temas/${atual.id}` : "";
   const c = config.data;
 
@@ -44,7 +46,7 @@ export function Moldura() {
             <div className="mb-4 px-1">
               <label htmlFor="tema" className="mb-1 block text-sm text-[#b5c8d9]">Tema</label>
               <div className="flex gap-1.5">
-                <select id="tema" value={atual?.id} onChange={(e) => { localStorage.setItem("verum-tema", e.target.value); ir(`/temas/${e.target.value}/documentos`); }}
+                <select id="tema" value={atual?.id} onChange={(e) => ir(`/temas/${e.target.value}/documentos`)}
                   className="min-w-0 flex-1 rounded-lg border border-white/25 bg-marinho-claro px-2 py-1.5 text-white">
                   {temas.data.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
                 </select>

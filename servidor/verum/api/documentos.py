@@ -140,13 +140,14 @@ def listar(
     with banco.ler() as s:
         buscar(s, Tema, tema_id, "Tema")
         q = select(Documento).where(Documento.tema_id == tema_id)
-        if busca:
-            q = q.where(Documento.nome.icontains(busca, autoescape=True))
         docs = list(s.scalars(q.order_by(Documento.nome, Documento.criado_em)))
         extras = situacoes(s, docs)
         contagem: dict[str, int] = {}
         for x in extras.values():
             contagem[x["situacao"]] = contagem.get(x["situacao"], 0) + 1
+        # A contagem é do tema inteiro: é dela que a tela sabe se há documentos e se algo está andando.
+        if busca:
+            docs = [d for d in docs if busca.casefold() in d.nome.casefold()]
         if situacao:
             docs = [d for d in docs if extras[d.id]["situacao"] == situacao]
         inicio = (pagina - 1) * por_pagina

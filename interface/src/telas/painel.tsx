@@ -67,7 +67,7 @@ export function Painel() {
       </Cabecalho>
       <Passos d={d} tema={atual} base={base} />
       <dl className="cartao mb-6 grid grid-cols-2 divide-linha md:grid-cols-5 md:divide-x">
-        {numeros.map((x) => <div key={x.r} className="px-5 py-4"><dt className="text-sm text-suave">{x.r}</dt><dd className="font-titulo text-2xl whitespace-nowrap text-marinho">{x.n}</dd><p className="text-sm text-suave">{x.d}</p></div>)}
+        {numeros.map((x) => <div key={x.r} className="px-5 py-4"><dt className="text-sm text-suave">{x.r}</dt><dd><span className="block font-titulo text-2xl whitespace-nowrap text-marinho">{x.n}</span><span className="text-sm text-suave">{x.d}</span></dd></div>)}
       </dl>
       {d.documentos > 0 && (
         <p className="mb-6 flex flex-wrap gap-x-5 gap-y-1 text-sm">{(Object.keys(SITUACOES) as Situacao[]).filter((s) => d.situacoes[s]).map((s) => <span key={s}>{SITUACOES[s].nome}: <strong>{d.situacoes[s]}</strong></span>)}</p>
@@ -75,7 +75,7 @@ export function Painel() {
       {d.variaveis.length > 0 && <>
         <section className="cartao mb-6 overflow-hidden">
           <div className="px-5 pt-5 pb-3"><h2 className="text-lg">Acerto por variável</h2><p className="text-sm text-suave">As que mais erram vêm primeiro: são as instruções a melhorar no dicionário.</p></div>
-          <div className="max-h-[32rem] overflow-auto">
+          <div className="max-h-[32rem] overflow-auto" tabIndex={0} role="region" aria-label="Tabela de acerto por variável">
             <table className="w-full min-w-[40rem] text-left">
               <thead className="sticky top-0 bg-white text-sm text-suave"><tr className="border-b border-linha"><th className="px-5 py-2 font-medium">Variável</th><th className="w-2/5 px-3 font-medium">Avaliações</th><th className="px-3 text-right font-medium">Acerto</th><th className="px-5 text-right font-medium">Preenchidas</th></tr></thead>
               <tbody className="divide-y divide-linha">
@@ -105,7 +105,7 @@ export function Painel() {
         <section className="cartao p-5">
           <h2 className="text-lg">Mapa dos documentos</h2>
           <div className="mt-1 mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">{Object.values(CORES).map((c) => <span key={c.nome} className="flex items-center gap-1.5"><span className={`grid size-4 place-items-center rounded-sm text-[10px] ${c.cor}`} aria-hidden>{c.sinal}</span>{c.nome}</span>)}</div>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Mapa dos documentos">
             <table className="border-separate border-spacing-[3px]">
               <thead><tr><th /><>{d.variaveis.map((v) => <th key={v.chave} className="h-36 align-bottom" scope="col"><span className="block max-h-36 w-5 rotate-180 truncate text-left text-xs font-normal text-suave [writing-mode:vertical-rl]" title={v.chave}>{nomeDe(v)}</span></th>)}</></tr></thead>
               <tbody>{d.mapa.map((m) => (

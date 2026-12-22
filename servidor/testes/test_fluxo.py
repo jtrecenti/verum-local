@@ -231,3 +231,10 @@ def test_erros_de_uso_sao_claros(api):
     assert "nada" in api.post("/api/temas", json={"nome": "x", "nada": 1}).json()["detail"]
     assert api.get("/api/inexistente").status_code == 404
     assert api.post("/api/dicionarios/gerar", json={"objetivo": "algo bem descrito"}).status_code == 409
+
+
+def test_busca_nao_muda_a_contagem_do_tema(api):
+    tema = api.post("/api/exemplos").json()["tema_id"]
+    r = api.get("/api/documentos", params={"tema_id": tema, "busca": "não existe"}).json()
+    assert r["total"] == 0 and sum(r["contagem"].values()) == 5
+    assert api.get("/api/documentos", params={"tema_id": tema, "busca": "FICTICIO-02"}).json()["total"] == 1
