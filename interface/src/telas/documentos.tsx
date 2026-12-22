@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, FolderInput, Play, Search, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { api, type Documento, type ListaDeDocumentos, type Lote, type Situacao } from "@/lib/api";
+import { api, impede, type ListaDeDocumentos, type Lote, type Situacao } from "@/lib/api";
 import { bytes, plural, usd } from "@/lib/formato";
 import { Aviso, Barra, Botao, Cabecalho, Carregando, Dialogo, Erro } from "@/partes/basicos";
 import { DialogoExtrair } from "@/partes/extrair";
@@ -40,7 +40,7 @@ export function Documentos() {
   const [resultado, setResultado] = useState<Envio[]>([]);
   const [arrastando, setArrastando] = useState(false);
   const [extraindo, setExtraindo] = useState<string[] | "pendentes" | null>(null);
-  const [excluindo, setExcluindo] = useState<Documento[] | null>(null);
+  const [excluindo, setExcluindo] = useState<string[] | null>(null);
 
   const lista = useQuery({
     queryKey: ["documentos", tema, busca, filtro, pagina],
@@ -56,9 +56,12 @@ export function Documentos() {
     onSuccess: (r) => { setResultado(r); void qc.invalidateQueries(); },
   });
   const excluir = useMutation({
-    mutationFn: async (docs: Documento[]) => { for (const d of docs) await api(`/documentos/${d.id}`, { metodo: "DELETE" }); },
-    onSettled: () => { setExcluindo(null); setMarcados(new Set()); void qc.invalidateQueries(); },
+    mutationFn: async (ids: string[]) => { for (const id of ids) await api(`/documentos/${id}`, { metodo: "DELETE" }); },
+    onSettled: () => { setExcluindo(null); setMarcados(new Set()); qc.removeQueries({ type: "inactive" }); void qc.invalidateQueries(); },
   });
+  const ultima = Math.max(1, Math.ceil((lista.data?.total ?? 0) / POR_PAGINA));
+  // excluir a última página, ou o filtro encolher, não pode deixar a pessoa numa página vazia
+  useEffect(() => { if (lista.data && !lista.isPlaceholderData && pagina > ultima) setPagina(ultima); }, [lista.data, lista.isPlaceholderData, pagina, ultima]);
 
   async function enviar(arquivos: File[]) {
     if (!arquivos.length) return;
@@ -79,7 +82,7 @@ export function Documentos() {
     void qc.invalidateQueries();
   }
 
-  if (lista.error) return <Erro erro={lista.error} />;
+  if (impede(lista)) return <Erro erro={lista.error} />;
   if (!lista.data) return <Carregando />;
   const { itens, total, contagem } = lista.data;
   const todos = Object.values(contagem).reduce((a, b) => a + b, 0);
@@ -89,6 +92,7 @@ export function Documentos() {
   const incluidos = resultado.filter((r) => r.resultado === "incluido").length;
   const problemas = resultado.filter((r) => r.resultado !== "incluido");
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const marcar = (ids: string[], sim: boolean) => setMarcados((m) => { const n = new Set(m); for (const id of ids) if (sim) n.add(id); else n.delete(id); return n; });
 
   return (
     <div onDragOver={(e) => { e.preventDefault(); setArrastando(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setArrastando(false); }}
@@ -129,23 +133,23 @@ export function Documentos() {
             </div>
             <select aria-label="Filtrar por situação" className="campo w-auto" value={filtro} onChange={(e) => { setFiltro(e.target.value as Situacao); setPagina(1); }}>
               <option value="">Todas as situações ({todos})</option>
-              {(Object.keys(SITUACOES) as Situacao[]).filter((s) => contagem[s]).map((s) => <option key={s} value={s}>{SITUACOES[s].nome} ({contagem[s]})</option>)}
+              {(Object.keys(SITUACOES) as Situacao[]).filter((s) => contagem[s] || s === filtro).map((s) => <option key={s} value={s}>{SITUACOES[s].nome} ({contagem[s] ?? 0})</option>)}
             </select>
-            {marcados.size > 0 && <Botao estilo="perigo" onClick={() => setExcluindo(itens.filter((d) => marcados.has(d.id)))}><Trash2 className="size-4" aria-hidden />Excluir</Botao>}
+            {marcados.size > 0 && <Botao estilo="perigo" onClick={() => setExcluindo([...marcados])}><Trash2 className="size-4" aria-hidden />Excluir ({marcados.size})</Botao>}
           </div>
           {!andando && !prontos && !marcados.size && !contagem.erro && <p className="border-b border-linha bg-fundo px-4 py-2 text-sm text-suave">Todos já foram extraídos. Para extrair de novo, com outro modelo ou dicionário, marque os documentos.</p>}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[44rem]">
               <thead className="text-left text-sm text-suave"><tr className="border-b border-linha">
                 <th className="w-10 px-4 py-2.5"><input type="checkbox" aria-label="Marcar todos desta página" checked={itens.length > 0 && itens.every((d) => marcados.has(d.id))}
-                  onChange={(e) => setMarcados(new Set(e.target.checked ? itens.map((d) => d.id) : []))} /></th>
+                  onChange={(e) => marcar(itens.map((d) => d.id), e.target.checked)} /></th>
                 <th className="py-2.5 font-medium">Documento</th><th className="px-3 font-medium">Situação</th><th className="px-3 font-medium">Revisão</th><th className="px-3 font-medium">Modelo</th><th className="px-4 text-right font-medium">Custo</th>
               </tr></thead>
               <tbody className="divide-y divide-linha">
                 {itens.map((d) => (
                   <tr key={d.id} className="align-top hover:bg-[#fafcfe]">
                     <td className="px-4 py-3"><input type="checkbox" aria-label={`Marcar ${d.nome}`} checked={marcados.has(d.id)}
-                      onChange={() => setMarcados((m) => { const n = new Set(m); if (!n.delete(d.id)) n.add(d.id); return n; })} /></td>
+                      onChange={(e) => marcar([d.id], e.target.checked)} /></td>
                     <td className="py-3 pr-3">
                       {d.extracao ? <Link className="font-medium break-all text-azul-700 hover:underline" to={`/temas/${tema}/revisao/${d.id}`}>{d.nome}</Link>
                         : <a className="font-medium break-all text-azul-700 hover:underline" href={`/api/documentos/${d.id}/pdf`}>{d.nome}</a>}

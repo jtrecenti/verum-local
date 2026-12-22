@@ -19,7 +19,8 @@ export function PaginaDoPdf({ documento, paginas, pagina, trecho, aoMudar }: {
     enabled: !!trecho, staleTime: Infinity,
   });
   const texto = useQuery({ queryKey: ["texto", documento], queryFn: () => api<string>(`/documentos/${documento}/texto`), enabled: modo === "texto", staleTime: Infinity });
-  const reler = useMutation({ mutationFn: () => api(`/documentos/${documento}/reler`, { corpo: { forcar_ocr: true } }) });
+  const reler = useMutation({ mutationFn: (id: string) => api(`/documentos/${id}/reler`, { corpo: { forcar_ocr: true } }) });
+  const pedido = reler.variables === documento;
   useEffect(() => { marca.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [caixas.data, modo, texto.data]);
 
   const daPagina = texto.data?.split(/^\[página \d+\]\n/m)[pagina] ?? "";
@@ -58,9 +59,9 @@ export function PaginaDoPdf({ documento, paginas, pagina, trecho, aoMudar }: {
           </div>
         ) : <>
           <div className="mx-auto mb-3 max-w-3xl text-sm">
-            {reler.isSuccess ? <Aviso>Lendo de novo a partir da imagem. Quando terminar, extraia o documento outra vez.</Aviso>
-              : <p className="flex flex-wrap items-center gap-3">Este é o texto que o modelo recebe. Se estiver embaralhado: <Botao pequeno ocupado={reler.isPending} onClick={() => reler.mutate()}>Ler de novo pela imagem</Botao></p>}
-            <Erro erro={reler.error} />
+            {pedido && reler.isSuccess ? <Aviso>Lendo de novo a partir da imagem. Quando terminar, extraia o documento outra vez.</Aviso>
+              : <p className="flex flex-wrap items-center gap-3">Este é o texto que o modelo recebe. Se estiver embaralhado: <Botao pequeno ocupado={pedido && reler.isPending} onClick={() => reler.mutate(documento)}>Ler de novo pela imagem</Botao></p>}
+            <Erro erro={pedido && reler.error} />
           </div>
           <pre className="mx-auto max-w-3xl bg-white p-6 font-sans leading-relaxed whitespace-pre-wrap shadow-md">
             {achado ? <>{daPagina.slice(0, achado.index)}<mark ref={marca as React.RefObject<HTMLElement>} className="bg-[#ffd480]">{achado[0]}</mark>{daPagina.slice(achado.index! + achado[0].length)}</> : daPagina || "Nada foi lido nesta página."}

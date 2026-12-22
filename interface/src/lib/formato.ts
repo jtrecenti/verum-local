@@ -19,6 +19,13 @@ export const dataHora = (iso: string) =>
 
 export const pct = (parte: number, todo: number) => (todo ? `${Math.round((100 * parte) / todo)}%` : "—");
 
+/** "1.000,50" vira 1000.5. Devolve null no que não é um número, para a tela poder dizer. */
+export function lerNumero(texto: string): number | null {
+  const t = texto.replace(/US\$|\s/g, "");
+  if (/^(\d+|\d{1,3}(\.\d{3})+)(,\d+)?$/.test(t) && !/^0\.\d/.test(t)) return Number(t.replaceAll(".", "").replace(",", "."));
+  return /^\d+\.\d+$/.test(t) ? Number(t) : null;
+}
+
 /** `data_do_fato` vira "Data do fato". */
 export function rotulo(nome: string) {
   const s = nome.replace(/\[\]/g, "").replace(/_/g, " ").trim();

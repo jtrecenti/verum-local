@@ -31,6 +31,40 @@ describe("dicionário", () => {
   it("vai e volta sem perder nada", () => {
     expect(paraEsquema(paraCampos(esquema))).toEqual(esquema);
   });
+  const deFora: Esquema = {
+    type: "object", title: "Raiz", description: "De outro lugar", required: ["n", "lista"],
+    properties: {
+      n: { type: ["integer", "null"], enum: [1, 2, null] as never, minimum: 1 },
+      n__explicacao: { type: "object", description: "Texto escrito à mão", properties: { trecho: { type: "string" } } },
+      idades: { type: "array", items: { type: "integer", description: "Uma idade" }, minItems: 1 },
+      flags: { type: "array", items: { type: "boolean" } },
+      lista: { type: "array", title: "Partes", items: { type: "object", title: "Parte", description: "Alguém", required: ["nome"], properties: { nome: { type: "string" } } } },
+      bloco: { type: ["object", "null"], additionalProperties: false, properties: { a: { type: "string", format: "date" } } },
+    },
+  };
+  it("devolve igual o que a tela não mostra", () => {
+    expect(paraEsquema(paraCampos(deFora), deFora)).toEqual(deFora);
+  });
+  it("editar um campo não mexe nos outros nem no resto dele", () => {
+    const c = paraCampos(deFora);
+    c[0] = { ...c[0]!, categorias: ["1", "2", "3 ou mais"], instrucao: "Novo" };
+    c[1] = { ...c[1]!, nome: "anos" };
+    const e = paraEsquema(c, deFora);
+    expect(e.properties!.n).toEqual({ type: "string", enum: ["1", "2", "3 ou mais", null], minimum: 1, description: "Novo" });
+    expect(e.properties!.anos).toEqual(deFora.properties!.idades);
+    expect(e.properties!.lista).toEqual(deFora.properties!.lista);
+  });
+  it("mudar o tipo não deixa resto do tipo antigo", () => {
+    const [c] = paraCampos({ properties: { x: { type: "array", items: { type: "integer" }, description: "d" } } });
+    expect(paraEsquema([{ ...c!, tipo: "numero" }]).properties!.x).toEqual({ type: "number", description: "d" });
+  });
+  it("renomear corrige a explicação padrão e a lista de obrigatórias", () => {
+    const [bloco] = paraCampos(esquema);
+    const filhos = bloco!.filhos.map((f) => (f.nome === "data_fato" ? { ...f, nome: "quando" } : f));
+    const e = paraEsquema([{ ...bloco!, filhos }]).properties!.processo!;
+    expect(e.properties!.quando__explicacao!.description).toBe("De onde saiu o valor de quando.");
+    expect(paraEsquema([], deFora).required).toEqual([]);
+  });
   it("aceita tipos com null, de esquemas de fora", () => {
     expect(paraCampos({ properties: { a: { type: ["integer", "null"] } } })[0]!.tipo).toBe("inteiro");
   });

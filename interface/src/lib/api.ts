@@ -6,6 +6,21 @@ export class ErroDaApi extends Error {
   }
 }
 
+/** O servidor caiu ou está reiniciando. A moldura avisa e reconecta; a tela fica onde está. */
+let fora = false;
+const ouvintes = new Set<() => void>();
+export const servidor = {
+  fora: () => fora,
+  assinar: (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; },
+};
+function estaFora(v: boolean) { if (v !== fora) { fora = v; ouvintes.forEach((f) => f()); } }
+
+/** O erro que justifica trocar a tela por uma mensagem: queda breve, com dados já na tela, não justifica. */
+export function impede(q: { data: unknown; error: Error | null }) {
+  const passageiro = q.error instanceof ErroDaApi && [0, 502, 503].includes(q.error.codigo);
+  return q.error && !(q.data !== undefined && passageiro) ? q.error : null;
+}
+
 export async function api<T>(rota: string, opcoes: { metodo?: string; corpo?: unknown; form?: FormData } = {}): Promise<T> {
   const { metodo = opcoes.corpo !== undefined || opcoes.form ? "POST" : "GET", corpo, form } = opcoes;
   let r: Response;
@@ -15,7 +30,9 @@ export async function api<T>(rota: string, opcoes: { metodo?: string; corpo?: un
       headers: corpo !== undefined ? { "content-type": "application/json" } : undefined,
       body: form ?? (corpo !== undefined ? JSON.stringify(corpo) : undefined),
     });
+    estaFora(false);
   } catch {
+    estaFora(true);
     throw new ErroDaApi("O Verum não está respondendo. Confira se ele está ligado.", 0);
   }
   if (!r.ok) {

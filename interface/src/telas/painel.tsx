@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { api, type Painel as Dados, type Situacao, type Tema, type Versao } from "@/lib/api";
+import { api, impede, type Painel as Dados, type Situacao, type Tema, type Versao } from "@/lib/api";
 import { numero, pct, plural, rotulo, usd } from "@/lib/formato";
 import { Cabecalho, Carregando, Erro, Vazio } from "@/partes/basicos";
 import { SITUACOES } from "@/partes/situacao";
@@ -45,7 +45,7 @@ export function Painel() {
     placeholderData: (a) => a, refetchInterval: (q) => (q.state.data?.situacoes.extraindo || q.state.data?.situacoes.lendo ? 2000 : false),
   });
   const atual = temas.data?.find((t) => String(t.id) === tema);
-  if (error) return <Erro erro={error} />;
+  if (impede({ data: d, error })) return <Erro erro={error} />;
   if (temas.data && !atual) return <Vazio titulo="Este tema não existe mais" />;
   if (!d || !atual) return <Carregando />;
   const soma = (k: "correto" | "parcial" | "incorreto") => d.variaveis.reduce((n, v) => n + v[k], 0);

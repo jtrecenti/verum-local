@@ -88,8 +88,8 @@ export function Dialogo({ aberto, titulo, aoFechar, children, largo }: { aberto:
   }, [aberto]);
   if (!aberto) return null;
   return (
+    // clicar fora não fecha: quase todo diálogo tem um formulário, e o clique perdido o apagaria
     <dialog ref={ref} aria-labelledby={id} onClose={aoFechar}
-      onMouseDown={(e) => { if (e.target === ref.current) aoFechar(); }}
       className={`m-auto max-h-[88vh] w-[calc(100vw-2rem)] rounded-xl p-0 text-tinta shadow-2xl ${largo ? "max-w-3xl" : "max-w-lg"}`}>
       <div className="p-6">
         <div className="mb-4 flex items-start justify-between gap-4">

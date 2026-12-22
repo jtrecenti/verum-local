@@ -16,7 +16,7 @@ test("enviar, recusar, repetir, buscar e excluir", async ({ page, request }) => 
   await page.getByLabel("Buscar pelo nome").fill("ficticio-02");
   await expect(page.getByRole("row")).toHaveCount(2);
   await page.getByLabel("Marcar processo-ficticio-02.pdf").check();
-  await page.getByRole("button", { name: "Excluir" }).click();
+  await page.getByRole("button", { name: "Excluir (1)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Excluir" }).click();
   await expect(page.getByText("Nenhum documento com este filtro.")).toBeVisible();
   await page.getByLabel("Buscar pelo nome").fill("");

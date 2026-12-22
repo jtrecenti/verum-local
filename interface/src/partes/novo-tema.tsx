@@ -16,13 +16,15 @@ export function NovoTema({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
   const criar = useMutation({
     mutationFn: () => api<Tema>("/temas", { corpo: { nome, modelo_pronto: pronto || null } }),
     onSuccess: async (t) => {
-      setNome(""); setPronto(""); aoFechar();
+      qc.setQueryData<Tema[]>(["temas"], (l) => l && [...l, t]);
+      fechar();
       await ir(`/temas/${t.id}/${pronto ? "documentos" : "dicionario"}`);
       void qc.invalidateQueries();
     },
   });
+  const fechar = () => { setNome(""); setPronto(""); criar.reset(); aoFechar(); };
   return (
-    <Dialogo aberto={aberto} titulo="Novo tema" aoFechar={aoFechar}>
+    <Dialogo aberto={aberto} titulo="Novo tema" aoFechar={fechar}>
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); criar.mutate(); }}>
         <Campo rotulo="Nome" dica="Um tema reúne documentos do mesmo tipo e o dicionário para lê-los.">
           {(id, d) => <input id={id} aria-describedby={d} className="campo" value={nome} onChange={(e) => setNome(e.target.value)} required maxLength={120} autoFocus />}
@@ -39,7 +41,7 @@ export function NovoTema({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
           </div>
         </fieldset>
         <Erro erro={criar.error} />
-        <div className="flex justify-end gap-2"><Botao onClick={aoFechar}>Cancelar</Botao><Botao type="submit" estilo="principal" ocupado={criar.isPending}>Criar tema</Botao></div>
+        <div className="flex justify-end gap-2"><Botao onClick={fechar}>Cancelar</Botao><Botao type="submit" estilo="principal" ocupado={criar.isPending}>Criar tema</Botao></div>
       </form>
     </Dialogo>
   );

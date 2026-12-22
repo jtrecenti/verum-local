@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, HelpCircle, Minus, Quote, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
-import { api, type ListaDeDocumentos, type Resultado, type Revisao as Dados, type Variavel } from "@/lib/api";
+import { api, impede, type ListaDeDocumentos, type Resultado, type Revisao as Dados, type Variavel } from "@/lib/api";
 import { dataHora, numero, rotulo, rotuloDoGrupo, usd, valorEmTexto } from "@/lib/formato";
 import { Aviso, Barra, Botao, Cabecalho, Carregando, Dialogo, Erro, Vazio } from "@/partes/basicos";
 import { PaginaDoPdf } from "@/partes/pagina-do-pdf";
@@ -15,15 +15,18 @@ const useDocumentos = (tema?: string) => useQuery({
 /** O menu Revisão leva ao primeiro documento que ainda falta. */
 export function EscolherRevisao() {
   const { tema } = useParams();
-  const { data, error } = useDocumentos(tema);
-  if (error) return <Erro erro={error} />;
-  if (!data) return <Carregando />;
+  const docs = useDocumentos(tema);
+  const { data } = docs;
+  if (impede(docs)) return <Erro erro={docs.error} />;
+  // espera a lista nova: a guardada pode apontar para um documento que já saiu
+  if (!data || docs.isFetching) return <Carregando />;
   const extraidos = data.itens.filter((d) => d.extracao);
   const proximo = extraidos.find((d) => d.situacao === "em_revisao") ?? extraidos.find((d) => d.situacao === "extraido") ?? extraidos[0];
   if (proximo) return <Navigate to={`/temas/${tema}/revisao/${proximo.id}`} replace />;
   return <><Cabecalho titulo="Revisão" /><Vazio titulo="Nada para revisar ainda"><p>Primeiro extraia os dados de algum documento.</p><Link className="text-azul-700 underline" to={`/temas/${tema}/documentos`}>Ir para Documentos</Link></Vazio></>;
 }
 
+type Falha = Julgar & { documento: string; mensagem: string };
 type Julgar = { caminho: string; resultado: Resultado | null; valor_corrigido?: unknown; tem_correcao?: boolean; nota?: string };
 
 const JULGAMENTOS = [
@@ -32,15 +35,23 @@ const JULGAMENTOS = [
   { id: "incorreto", nome: "Incorreto", tecla: "I", icone: X, ligado: "bg-perigo text-white border-perigo" },
 ] as const;
 
-function Correcao({ v, julgar }: { v: Variavel; julgar: (j: Julgar) => void }) {
+/** Trocar entre parcial e incorreto não apaga a correção; marcar correto, sim: não há mais o que corrigir. */
+const mudar = (v: Variavel, resultado: Resultado | null): Julgar => {
+  const a = v.avaliacao;
+  const corrige = resultado === "parcial" || resultado === "incorreto";
+  return { caminho: v.caminho, resultado, nota: a?.nota ?? "", ...(a && corrige ? { valor_corrigido: a.valor_corrigido, tem_correcao: a.tem_correcao } : {}) };
+};
+
+function Correcao({ v, falhou, julgar }: { v: Variavel; falhou: boolean; julgar: (j: Julgar) => void }) {
   const a = v.avaliacao!;
   const inicial = a.tem_correcao ? valorEmTexto(a.valor_corrigido) : "";
   const [texto, setTexto] = useState(inicial);
   const [vazio, setVazio] = useState(a.tem_correcao && inicial === "");
-  useEffect(() => { setTexto(inicial); setVazio(a.tem_correcao && inicial === ""); }, [inicial, a.tem_correcao]);
+  // se o servidor recusou, o que a pessoa digitou fica no campo para ela arrumar
+  useEffect(() => { if (falhou) return; setTexto(inicial); setVazio(a.tem_correcao && inicial === ""); }, [inicial, a.tem_correcao, falhou]);
   const gravar = (valor: string, ficarVazio = vazio) => {
     if (valor === inicial && ficarVazio === (a.tem_correcao && inicial === "")) return;
-    julgar({ caminho: v.caminho, resultado: a.resultado, valor_corrigido: valor || null, tem_correcao: !!valor || ficarVazio });
+    julgar({ ...mudar(v, a.resultado), valor_corrigido: valor || null, tem_correcao: !!valor || ficarVazio });
   };
   const id = `corrigir-${v.caminho}`;
   const opcoes = v.tipo === "boolean" ? ["Sim", "Não"] : v.tipo === "enum" ? v.opcoes : null;
@@ -60,7 +71,7 @@ function Correcao({ v, julgar }: { v: Variavel; julgar: (j: Julgar) => void }) {
   );
 }
 
-function Linha({ v, ativa, aoAtivar, julgar }: { v: Variavel; ativa: boolean; aoAtivar: () => void; julgar: (j: Julgar) => void }) {
+function Linha({ v, falha, ativa, aoAtivar, julgar }: { v: Variavel; falha?: Falha; ativa: boolean; aoAtivar: () => void; julgar: (j: Julgar) => void }) {
   const ref = useRef<HTMLLIElement>(null);
   const [ajuda, setAjuda] = useState(false);
   useEffect(() => { if (ativa) ref.current?.scrollIntoView({ block: "nearest" }); }, [ativa]);
@@ -82,7 +93,7 @@ function Linha({ v, ativa, aoAtivar, julgar }: { v: Variavel; ativa: boolean; ao
         <div role="group" aria-label={`Avaliar ${nome}`} className="flex shrink-0 gap-1">
           {JULGAMENTOS.map((j) => (
             <button key={j.id} type="button" title={`${j.nome} (${j.tecla})`} aria-label={j.nome} aria-pressed={r === j.id}
-              onClick={(ev) => { ev.stopPropagation(); aoAtivar(); julgar({ caminho: v.caminho, resultado: r === j.id ? null : j.id }); }}
+              onClick={(ev) => { ev.stopPropagation(); aoAtivar(); julgar(mudar(v, r === j.id ? null : j.id)); }}
               className={`rounded-md border p-1.5 ${r === j.id ? j.ligado : "border-[#b9c5d1] bg-white text-suave hover:border-azul-700 hover:text-azul-700"}`}><j.icone className="size-4" /></button>
           ))}
         </div>
@@ -94,7 +105,8 @@ function Linha({ v, ativa, aoAtivar, julgar }: { v: Variavel; ativa: boolean; ao
         </p>
       )}
       {v.avaliacao?.derivada && <p className="mt-1 text-sm text-suave">Aproveitado da revisão anterior.</p>}
-      {(r === "incorreto" || r === "parcial") && <Correcao v={v} julgar={julgar} />}
+      {(r === "incorreto" || r === "parcial") && <Correcao v={v} falhou={falha?.valor_corrigido !== undefined} julgar={julgar} />}
+      {falha && <p role="alert" className="mt-1.5 text-sm font-medium text-perigo">Não foi gravado. {falha.mensagem}</p>}
     </li>
   );
 }
@@ -104,7 +116,9 @@ export function Revisao() {
   const qc = useQueryClient();
   const ir = useNavigate();
   const chave = useMemo(() => ["revisao", documento], [documento]);
-  const { data, error } = useQuery({ queryKey: chave, queryFn: () => api<Dados>(`/documentos/${documento}/revisao`), staleTime: 0 });
+  const consulta = useQuery({ queryKey: chave, queryFn: () => api<Dados>(`/documentos/${documento}/revisao`), staleTime: 0 });
+  const { data } = consulta;
+  const [falhas, setFalhas] = useState<Falha[]>([]);
   const docs = useDocumentos(tema);
   const [indice, setIndice] = useState(0);
   const [pagina, setPagina] = useState(1);
@@ -134,23 +148,38 @@ export function Revisao() {
   }, [data, documento, ativar]);
 
   const gravar = useMutation({
-    mutationFn: (itens: Julgar[]) => api(`/extracoes/${extracao}/avaliacoes`, { metodo: "PUT", corpo: itens }),
-    onMutate: (itens) => {
-      const antes = qc.getQueryData<Dados>(chave);
+    // tudo vai nas variáveis: quando a resposta chega, a tela pode já estar em outro documento
+    mutationFn: (x: { documento: string; extracao: number; j: Julgar }) => api(`/extracoes/${x.extracao}/avaliacoes`, { metodo: "PUT", corpo: [x.j] }),
+    mutationKey: ["avaliar"],
+    scope: { id: "avaliar" }, // uma por vez, na ordem em que a pessoa clicou
+    onMutate: async ({ documento, j }) => {
+      const chave = ["revisao", documento];
+      setFalhas((f) => f.filter((x) => x.documento !== documento || x.caminho !== j.caminho));
+      // uma releitura pedida antes deste clique traria a tela de volta ao que era
+      await qc.cancelQueries({ queryKey: chave });
+      const antes = qc.getQueryData<Dados>(chave)?.variaveis.find((v) => v.caminho === j.caminho)?.avaliacao;
       // a tela responde na hora; se o servidor recusar, volta
       qc.setQueryData<Dados>(chave, (d) => d && { ...d, variaveis: d.variaveis.map((v) => {
-        const j = itens.find((x) => x.caminho === v.caminho);
-        if (!j) return v;
+        if (j.caminho !== v.caminho) return v;
         return { ...v, avaliacao: j.resultado && { resultado: j.resultado, tem_correcao: j.tem_correcao ?? false, valor_corrigido: j.valor_corrigido ?? null, nota: j.nota ?? "", derivada: false } };
       }) });
       return { antes };
     },
-    onError: (_e, _i, c) => qc.setQueryData(chave, c?.antes),
-    onSettled: () => { void qc.invalidateQueries({ queryKey: chave }); void qc.invalidateQueries({ queryKey: ["documentos"] }); void qc.invalidateQueries({ queryKey: ["painel"] }); },
+    onError: (e, { documento, j }, c) => {
+      setFalhas((f) => [...f, { ...j, documento, mensagem: e.message }]);
+      qc.setQueryData<Dados>(["revisao", documento], (d) => d && { ...d, variaveis: d.variaveis.map((v) => (v.caminho === j.caminho ? { ...v, avaliacao: c?.antes ?? null } : v)) });
+    },
+    onSettled: (_d, _e, { documento }) => {
+      if (qc.isMutating({ mutationKey: ["avaliar"] }) > 1) return; // a última da fila relê
+      const chave = ["revisao", documento];
+      void qc.invalidateQueries({ queryKey: chave }); void qc.invalidateQueries({ queryKey: ["documentos"] }); void qc.invalidateQueries({ queryKey: ["painel"] });
+    },
   });
-  const julgar = useCallback((j: Julgar) => gravar.mutate([j]), [gravar]);
+  const enviar = gravar.mutate;
+  const julgar = useCallback((j: Julgar) => enviar({ documento: documento!, extracao: extracao!, j }), [enviar, documento, extracao]);
   const aprovar = useMutation({
     mutationFn: () => api(`/extracoes/${extracao}/aprovar-restantes`, { metodo: "POST" }),
+    scope: { id: "avaliar" },
     onSuccess: () => { setAprovando(false); void qc.invalidateQueries(); },
   });
 
@@ -164,7 +193,12 @@ export function Revisao() {
       if (alvo.matches("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
       const v = variaveis[indice];
       const j = JULGAMENTOS.find((x) => x.tecla.toLowerCase() === e.key.toLowerCase());
-      if (j && v) { e.preventDefault(); julgar({ caminho: v.caminho, resultado: j.id }); if (j.id === "correto") ativar(indice + 1); }
+      if (j && v) {
+        e.preventDefault();
+        if (e.repeat) return; // segurar a tecla aprovaria tudo sem ninguém ler
+        if (v.avaliacao?.resultado !== j.id) julgar(mudar(v, j.id));
+        if (j.id === "correto") ativar(indice + 1);
+      }
       else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); ativar(indice + 1); }
       else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); ativar(indice - 1); }
     }
@@ -172,8 +206,9 @@ export function Revisao() {
     return () => window.removeEventListener("keydown", tecla);
   }, [variaveis, indice, julgar, ativar]);
 
-  if (error) return <Erro erro={error} />;
+  if (impede(consulta)) return <Erro erro={consulta.error} />;
   if (!data) return <Carregando />;
+  const deOutro = falhas.find((f) => f.documento !== documento);
   const { extracao: x } = data;
   const feitas = variaveis.filter((v) => v.avaliacao).length;
   const cortado = x.caracteres_usados < x.caracteres_totais;
@@ -194,7 +229,8 @@ export function Revisao() {
         </div>
       </header>
       {cortado && <Aviso tom="aviso" titulo="O modelo não leu o documento inteiro">Entraram {numero(x.caracteres_usados)} de {numero(x.caracteres_totais)} caracteres. O fim, onde costumam estar as decisões, ficou de fora. Use um modelo com janela maior.</Aviso>}
-      <Erro erro={gravar.error ?? aprovar.error} />
+      <Erro erro={aprovar.error} />
+      {deOutro && <Aviso tom="erro">Uma avaliação de outro documento não foi gravada. <Link className="underline" to={`/temas/${tema}/revisao/${deOutro.documento}`}>Voltar a ele</Link></Aviso>}
       <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <div className="h-[70vh] min-h-0 xl:h-auto"><PaginaDoPdf documento={documento!} paginas={data.documento.paginas} pagina={pagina} trecho={trecho} aoMudar={(n) => { setPagina(n); }} /></div>
         <section aria-label="Variáveis" className="cartao flex min-h-0 flex-col overflow-hidden">
@@ -221,7 +257,7 @@ export function Revisao() {
             {[...grupos].map(([grupo, itens]) => (
               <div key={grupo}>
                 <h2 className="sticky top-0 z-10 border-y border-linha bg-fundo px-4 py-1.5 text-base">{itens[0]![0].grupo_titulo || rotuloDoGrupo(grupo)}</h2>
-                <ul className="divide-y divide-linha">{itens.map(([v, i]) => <Linha key={v.caminho} v={v} ativa={i === indice} aoAtivar={() => ativar(i)} julgar={julgar} />)}</ul>
+                <ul className="divide-y divide-linha">{itens.map(([v, i]) => <Linha key={v.caminho} v={v} falha={falhas.find((f) => f.documento === documento && f.caminho === v.caminho)} ativa={i === indice} aoAtivar={() => ativar(i)} julgar={julgar} />)}</ul>
               </div>
             ))}
             {!grupos.size && <p className="p-10 text-center text-suave">Tudo revisado neste documento.</p>}

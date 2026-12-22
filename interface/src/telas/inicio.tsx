@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router";
-import { api, type Configuracoes, type Tema } from "@/lib/api";
+import { api, impede, type Configuracoes, type Tema } from "@/lib/api";
 import { Botao, Cabecalho, Carregando, Erro } from "@/partes/basicos";
 import { NovoTema } from "@/partes/novo-tema";
 
@@ -16,7 +16,7 @@ export function Inicio() {
     // primeiro sair daqui: com um tema na lista, o próprio Início redireciona para o painel
     onSuccess: async (r) => { await ir(`/temas/${r.tema_id}/documentos`); void qc.invalidateQueries(); },
   });
-  if (temas.error) return <Erro erro={temas.error} />;
+  if (impede(temas)) return <Erro erro={temas.error} />;
   if (!temas.data || !config.data) return <Carregando />;
   if (temas.data.length) {
     const lembrado = temas.data.find((t) => String(t.id) === localStorage.getItem("verum-tema"));

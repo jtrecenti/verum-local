@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { api, type Achado, type Inconsistencias, type Regra } from "@/lib/api";
+import { api, impede, type Achado, type Inconsistencias, type Regra } from "@/lib/api";
 import { plural } from "@/lib/formato";
 import { Aviso, Botao, Cabecalho, Campo, Carregando, Dialogo, Erro, Vazio } from "@/partes/basicos";
 
@@ -14,9 +14,9 @@ const MODELO = `def verificar(doc):
         return "A variável está vazia."
     return None`;
 
-function Achados({ tema, achados }: { tema: string; achados: Achado[] }) {
+function Achados({ tema, achados, novaAba }: { tema: string; achados: Achado[]; novaAba?: boolean }) {
   return <ul className="divide-y divide-linha">{achados.map((a) => (
-    <li key={a.documento} className="py-2"><Link className="font-medium text-azul-700 hover:underline" to={`/temas/${tema}/revisao/${a.documento}`}>{a.nome}</Link><p className="text-sm text-suave">{a.motivo}</p></li>))}</ul>;
+    <li key={a.documento} className="py-2"><Link target={novaAba ? "_blank" : undefined} className="font-medium text-azul-700 hover:underline" to={`/temas/${tema}/revisao/${a.documento}`}>{a.nome}</Link><p className="text-sm text-suave">{a.motivo}</p></li>))}</ul>;
 }
 
 function Editor({ inicial, tema, aoFechar }: { inicial: Rascunho; tema: string; aoFechar: () => void }) {
@@ -44,7 +44,7 @@ function Editor({ inicial, tema, aoFechar }: { inicial: Rascunho; tema: string; 
           {(id, d) => <textarea id={id} aria-describedby={d} spellCheck={false} rows={10} className="campo font-mono text-sm" value={r.codigo} onChange={(e) => { muda({ codigo: e.target.value }); testar.reset(); }} />}
         </Campo>
         {testar.data && (testar.data.erro ? <Aviso tom="erro" titulo="A regra falhou">{testar.data.erro}</Aviso>
-          : <Aviso tom={testar.data.achados.length ? "aviso" : "certo"} titulo={testar.data.achados.length ? `${plural(testar.data.achados.length, "documento viola", "documentos violam")} a regra` : "Nenhum documento viola a regra"}><div className="max-h-40 overflow-auto"><Achados tema={tema} achados={testar.data.achados} /></div></Aviso>)}
+          : <Aviso tom={testar.data.achados.length ? "aviso" : "certo"} titulo={testar.data.achados.length ? `${plural(testar.data.achados.length, "documento viola", "documentos violam")} a regra` : "Nenhum documento viola a regra"}><div className="max-h-40 overflow-auto"><Achados tema={tema} achados={testar.data.achados} novaAba /></div></Aviso>)}
         <Erro erro={testar.error ?? salvar.error} />
         <div className="flex justify-end gap-2">
           <Botao className="mr-auto" ocupado={testar.isPending} onClick={() => testar.mutate()}>Testar nos dados</Botao>
@@ -65,9 +65,10 @@ export function Regras() {
   const ligar = useMutation({ mutationFn: (r: Regra) => api(`/regras/${r.id}`, { metodo: "PUT", corpo: { nome: r.nome, descricao: r.descricao, codigo: r.codigo, ativa: !r.ativa } }), onSuccess: () => qc.invalidateQueries() });
   const apagar = useMutation({ mutationFn: (r: Regra) => api(`/regras/${r.id}`, { metodo: "DELETE" }), onSuccess: () => { setApagando(null); void qc.invalidateQueries(); } });
   const nova = () => setEditando({ nome: "", descricao: "", codigo: MODELO, ativa: true });
-  if (regras.error) return <Erro erro={regras.error} />;
+  if (impede(regras)) return <Erro erro={regras.error} />;
   if (!regras.data) return <Carregando />;
   const resultado = new Map(inc.data?.regras.map((r) => [r.id, r]));
+  const comErro = inc.data?.regras.filter((r) => r.erro).length ?? 0;
   const ordem = [...regras.data].sort((a, b) => (resultado.get(b.id)?.achados.length ?? 0) - (resultado.get(a.id)?.achados.length ?? 0));
   return (
     <>
@@ -76,7 +77,8 @@ export function Regras() {
       </Cabecalho>
       <Erro erro={inc.error ?? ligar.error ?? apagar.error} />
       {!regras.data.length ? <Vazio titulo="Nenhuma regra ainda"><p>Escreva em português o que não pode acontecer nos seus dados. A IA transforma em regra.</p><Botao estilo="principal" onClick={nova}>Criar a primeira</Botao></Vazio> : <>
-        {inc.data && <Aviso className="mb-5" tom={inc.data.total ? "aviso" : "certo"} titulo={inc.data.total ? `${plural(inc.data.total, "possível contradição", "possíveis contradições")} em ${plural(inc.data.documentos, "documento", "documentos")}` : `Nenhuma contradição em ${plural(inc.data.documentos, "documento", "documentos")}`}>
+        {comErro > 0 && <Aviso className="mb-3" tom="erro" titulo={`${plural(comErro, "regra não rodou", "regras não rodaram")}`}>O resultado abaixo não conta com {comErro === 1 ? "ela" : "elas"}. Edite para corrigir.</Aviso>}
+        {inc.data && comErro < inc.data.regras.length && <Aviso className="mb-5" tom={inc.data.total ? "aviso" : "certo"} titulo={inc.data.total ? `${plural(inc.data.total, "possível contradição", "possíveis contradições")} em ${plural(inc.data.documentos, "documento", "documentos")}` : `Nenhuma contradição em ${plural(inc.data.documentos, "documento", "documentos")}`}>
           {inc.data.total > 0 && "Abra o documento para decidir se o erro é da extração ou do próprio processo."}</Aviso>}
         <ul className="space-y-3">{ordem.map((r) => {
           const x = resultado.get(r.id);

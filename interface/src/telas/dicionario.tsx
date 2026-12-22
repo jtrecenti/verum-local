@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, ChevronUp, Code2, Download, History, List, Plus, Sparkles, Square, Trash2, Upload } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router";
-import { api, type Esquema, type ListaDeDocumentos, type Tema, type Versao } from "@/lib/api";
+import { useBlocker, useParams } from "react-router";
+import { api, impede, type Esquema, type ListaDeDocumentos, type Tema, type Versao } from "@/lib/api";
 import { type Campo as No, contar, mover, nomeValido, novoCampo, paraCampos, paraEsquema, problemas, TIPOS, type Tipo, trocar } from "@/lib/dicionario";
 import { dataHora, plural } from "@/lib/formato";
 import { Aviso, Botao, Cabecalho, Campo, Carregando, Dialogo, Erro, Vazio } from "@/partes/basicos";
 
-type Acoes = { mudar: (uid: string, fazer: (c: No) => No | null) => void; mover: (uid: string, passo: -1 | 1) => void };
+type Acoes = { mudar: (uid: string, fazer: (c: No) => No | null) => void; mover: (uid: string, passo: -1 | 1) => void; excluir: (c: No) => void };
 const icone = "rounded p-1.5 text-suave hover:bg-azul-50 hover:text-azul-700 disabled:opacity-30";
 
 function Ordem({ c, acoes, primeiro, ultimo }: { c: No; acoes: Acoes; primeiro: boolean; ultimo: boolean }) {
@@ -16,14 +16,15 @@ function Ordem({ c, acoes, primeiro, ultimo }: { c: No; acoes: Acoes; primeiro: 
     <div className="flex shrink-0">
       <button type="button" className={icone} disabled={primeiro} aria-label={`Subir ${nome}`} onClick={() => acoes.mover(c.uid, -1)}><ChevronUp className="size-4" /></button>
       <button type="button" className={icone} disabled={ultimo} aria-label={`Descer ${nome}`} onClick={() => acoes.mover(c.uid, 1)}><ChevronDown className="size-4" /></button>
-      <button type="button" className={`${icone} hover:text-perigo`} aria-label={`Excluir ${nome}`} onClick={() => acoes.mudar(c.uid, () => null)}><Trash2 className="size-4" /></button>
+      <button type="button" className={`${icone} hover:text-perigo`} aria-label={`Excluir ${nome}`} onClick={() => acoes.excluir(c)}><Trash2 className="size-4" /></button>
     </div>
   );
 }
 
 const Variavel = memo(function Variavel({ c, erros, acoes, primeiro, ultimo }: { c: No; erros: Map<string, string>; acoes: Acoes; primeiro: boolean; ultimo: boolean }) {
   const erro = erros.get(c.uid);
-  const [aberta, setAberta] = useState(!c.nome);
+  const [abriu, setAberta] = useState(!c.nome);
+  const aberta = abriu || !!erro;
   const muda = (p: Partial<No>) => acoes.mudar(c.uid, (x) => ({ ...x, ...p }));
   const comOpcoes = c.tipo === "categoria" || c.tipo === "multipla";
   const nome = c.nome || "campo sem nome";
@@ -64,9 +65,13 @@ const Variavel = memo(function Variavel({ c, erros, acoes, primeiro, ultimo }: {
   );
 });
 
+const temErro = (filhos: No[], erros: Map<string, string>): boolean => filhos.some((f) => erros.has(f.uid) || temErro(f.filhos, erros));
+
 function Grupo({ c, erros, acoes, primeiro, ultimo, nivel }: { c: No; erros: Map<string, string>; acoes: Acoes; primeiro: boolean; ultimo: boolean; nivel: number }) {
-  const [aberto, setAberto] = useState(true);
+  const [abriu, setAberto] = useState(true);
   const erro = erros.get(c.uid);
+  // recolhido, o bloco esconderia o campo que impede de salvar
+  const aberto = abriu || temErro(c.filhos, erros);
   const lista = c.tipo === "lista";
   const incluir = (tipo: Tipo) => acoes.mudar(c.uid, (x) => ({ ...x, filhos: [...x.filhos, novoCampo(tipo)] }));
   return (
@@ -126,8 +131,8 @@ function Gerar({ tema, aoFechar, aoPropor }: { tema: string; aoFechar: () => voi
   );
 }
 
-function EditorJson({ campos, aoFechar, aoUsar }: { campos: No[]; aoFechar: () => void; aoUsar: (e: Esquema) => void }) {
-  const [texto, setTexto] = useState(() => JSON.stringify(paraEsquema(campos), null, 2));
+function EditorJson({ esquema, aoFechar, aoUsar }: { esquema: Esquema; aoFechar: () => void; aoUsar: (e: Esquema) => void }) {
+  const [texto, setTexto] = useState(() => JSON.stringify(esquema, null, 2));
   const validar = useMutation({
     mutationFn: async () => {
       let e: Esquema;
@@ -204,28 +209,34 @@ export function Dicionario() {
   const ativo = versoes.data?.find((v) => v.ativo);
   const [versao, setVersao] = useState<{ tema: string; id: number; numero: number } | null>(null);
   const [campos, setCampos] = useState<No[]>([]);
+  const [raiz, setRaiz] = useState<Esquema>({});
+  const [desfazer, setDesfazer] = useState<{ campos: No[]; raiz: Esquema; oQue: string } | null>(null);
+  const [aAbrir, setAAbrir] = useState<Versao | null>(null);
   const [salvo, setSalvo] = useState("");
   const [janela, setJanela] = useState<"" | "gerar" | "json" | "versoes" | "salvar">("");
   const [nota, setNota] = useState("");
-  const [tentou, setTentou] = useState(false);
-  const agora = useMemo(() => JSON.stringify(paraEsquema(campos)), [campos]);
+  const [tentou, setTentou] = useState(0);
+  const esquema = useMemo(() => paraEsquema(campos, raiz), [campos, raiz]);
+  const agora = useMemo(() => JSON.stringify(esquema), [esquema]);
   const mudou = agora !== (salvo || JSON.stringify(paraEsquema([])));
 
   const abrir = useMutation({
     mutationFn: (v: { id: number }) => api<Versao>(`/dicionarios/${v.id}`),
     onSuccess: (v) => {
       const novos = paraCampos(v.esquema!);
-      setCampos(novos); setSalvo(JSON.stringify(paraEsquema(novos))); setVersao({ tema: tema!, id: v.id, numero: v.numero }); setJanela("");
+      setCampos(novos); setRaiz(v.esquema!); setSalvo(JSON.stringify(paraEsquema(novos, v.esquema))); setVersao({ tema: tema!, id: v.id, numero: v.numero });
+      setJanela(""); setAAbrir(null); setDesfazer(null); setTentou(0);
     },
   });
   const carregado = useRef("");
   const abrirVersao = abrir.mutate;
   useEffect(() => {
-    if (!versoes.data || carregado.current === tema) return;
+    // espera a resposta nova: a guardada pode ser de antes de uma restauração
+    if (!versoes.data || versoes.isFetching || carregado.current === tema) return;
     carregado.current = tema!;
-    setCampos([]); setSalvo(""); setVersao(null); setTentou(false);
+    setCampos([]); setRaiz({}); setSalvo(""); setVersao(null); setTentou(0);
     if (ativo) abrirVersao(ativo);
-  }, [versoes.data, tema, ativo, abrirVersao]);
+  }, [versoes.data, versoes.isFetching, tema, ativo, abrirVersao]);
   useEffect(() => {
     if (!mudou) return;
     const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -233,27 +244,46 @@ export function Dicionario() {
     return () => window.removeEventListener("beforeunload", avisar);
   }, [mudou]);
 
-  const salvar = useMutation({
-    mutationFn: () => api<Versao>(`/temas/${tema}/dicionarios`, { corpo: { esquema: paraEsquema(campos), nota } }),
-    onSuccess: async (v) => { setSalvo(agora); setVersao({ tema: tema!, id: v.id, numero: v.numero }); setJanela(""); setNota(""); setTentou(false); await qc.invalidateQueries(); },
-  });
-  const acoes = useMemo<Acoes>(() => ({ mudar: (uid, f) => setCampos((c) => trocar(c, uid, f)), mover: (uid, p) => setCampos((c) => mover(c, uid, p)) }), []);
-  const erros = useMemo(() => problemas(campos), [campos]);
-  const visiveis = tentou ? erros : new Map([...erros].filter(([, m]) => m === "Nome repetido."));
-  const propor = (e: Esquema) => { setCampos(paraCampos(e)); setJanela(""); };
+  const saida = useBlocker(({ currentLocation: de, nextLocation: para }) => mudou && de.pathname !== para.pathname);
+  // no primeiro campo com problema: ele pode estar bem longe do botão Salvar
+  useEffect(() => { if (tentou) document.querySelector<HTMLElement>('#conteudo [aria-invalid="true"]')?.focus(); }, [tentou]);
 
-  if (versoes.error ?? temas.error) return <Erro erro={versoes.error ?? temas.error} />;
-  if (!versoes.data || abrir.isPending) return <Carregando />;
+  const salvar = useMutation({
+    mutationFn: (x: { esquema: Esquema; texto: string }) => api<Versao>(`/temas/${tema}/dicionarios`, { corpo: { esquema: x.esquema, nota } }),
+    // o que foi enviado, não o que está na tela: dá para continuar editando enquanto salva
+    onSuccess: async (v, x) => { setSalvo(x.texto); setDesfazer(null); setVersao({ tema: tema!, id: v.id, numero: v.numero }); setJanela(""); setNota(""); setTentou(0); await qc.invalidateQueries(); },
+  });
+  const naTela = useRef({ campos, raiz });
+  useEffect(() => { naTela.current = { campos, raiz }; }, [campos, raiz]);
+  const acoes = useMemo<Acoes>(() => ({
+    mudar: (uid, f) => { setDesfazer(null); setCampos((c) => trocar(c, uid, f)); },
+    mover: (uid, p) => { setDesfazer(null); setCampos((c) => mover(c, uid, p)); },
+    excluir: (x) => {
+      const antes = naTela.current;
+      setDesfazer({ ...antes, oQue: `${x.nome || "O campo sem nome"} foi excluído.` });
+      setCampos(trocar(antes.campos, x.uid, () => null));
+    },
+  }), []);
+  const erros = useMemo(() => problemas(campos), [campos]);
+  const visiveis = tentou > 0 ? erros : new Map([...erros].filter(([, m]) => m === "Nome repetido."));
+  const propor = (e: Esquema) => {
+    setDesfazer(campos.length ? { campos, raiz, oQue: "O dicionário foi trocado." } : null);
+    setCampos(paraCampos(e)); setRaiz(e); setJanela(""); setTentou(0);
+  };
+
+  if (impede(versoes) ?? impede(temas)) return <Erro erro={versoes.error ?? temas.error} />;
+  if (!versoes.data || (abrir.isPending && !versao)) return <Carregando />;
   return (
     <>
       <Cabecalho titulo="Dicionário" descricao={<>As variáveis que o modelo preenche em cada documento. {versao ? `Versão ${versao.numero}` : "Ainda sem versão salva"} · {plural(contar(campos), "variável", "variáveis")}{mudou && campos.length > 0 && <strong className="text-[#8a4a00]"> · alterações não salvas</strong>}</>}>
         <Botao onClick={() => setJanela("gerar")}><Sparkles className="size-4" aria-hidden />Montar com IA</Botao>
         <Botao onClick={() => setJanela("json")}><Code2 className="size-4" aria-hidden />JSON</Botao>
         {versoes.data.length > 0 && <Botao onClick={() => setJanela("versoes")}><History className="size-4" aria-hidden />Versões ({versoes.data.length})</Botao>}
-        <Botao estilo="principal" disabled={!mudou || !campos.length} onClick={() => { setTentou(true); if (!erros.size) setJanela("salvar"); }}>Salvar versão</Botao>
+        <Botao estilo="principal" disabled={!mudou || !campos.length} onClick={() => { setTentou(tentou + 1); if (!erros.size) setJanela("salvar"); }}>Salvar versão</Botao>
       </Cabecalho>
       <Erro erro={abrir.error} />
-      {tentou && erros.size > 0 && <Aviso tom="erro" className="mb-4">{plural(erros.size, "campo precisa", "campos precisam")} de ajuste antes de salvar.</Aviso>}
+      {desfazer && <Aviso className="mb-4"><span className="flex flex-wrap items-center gap-3">{desfazer.oQue}<Botao pequeno onClick={() => { setCampos(desfazer.campos); setRaiz(desfazer.raiz); setDesfazer(null); }}>Desfazer</Botao></span></Aviso>}
+      {tentou > 0 && erros.size > 0 && <Aviso tom="erro" className="mb-4">{plural(erros.size, "campo precisa", "campos precisam")} de ajuste antes de salvar.</Aviso>}
       {!campos.length ? (
         <Vazio titulo="O que você quer saber de cada documento?">
           <p>Organize as variáveis em blocos. Use uma lista quando houver várias entidades do mesmo tipo, como vítimas ou partes.</p>
@@ -270,10 +300,18 @@ export function Dicionario() {
         </div>
       </>}
       {janela === "gerar" && <Gerar tema={tema!} aoFechar={() => setJanela("")} aoPropor={propor} />}
-      {janela === "json" && <EditorJson campos={campos} aoFechar={() => setJanela("")} aoUsar={propor} />}
-      {janela === "versoes" && <Versoes versoes={versoes.data} aoFechar={() => setJanela("")} aoAbrir={(v) => abrir.mutate(v)} />}
+      {janela === "json" && <EditorJson esquema={esquema} aoFechar={() => setJanela("")} aoUsar={propor} />}
+      {janela === "versoes" && <Versoes versoes={versoes.data} aoFechar={() => setJanela("")} aoAbrir={(v) => { if (mudou) { setJanela(""); setAAbrir(v); } else abrir.mutate(v); }} />}
+      <Dialogo aberto={saida.state === "blocked" || !!aAbrir} titulo="Há alterações não salvas" aoFechar={() => { setAAbrir(null); saida.reset?.(); }}>
+        <p>{aAbrir ? `Abrir a versão ${aAbrir.numero} descarta` : "Sair desta tela descarta"} o que você mudou no dicionário desde a última versão salva.</p>
+        <Erro erro={abrir.error} />
+        <div className="mt-6 flex justify-end gap-2">
+          <Botao estilo="perigo" ocupado={abrir.isPending} onClick={() => { if (aAbrir) abrir.mutate(aAbrir); else saida.proceed?.(); }}>Descartar</Botao>
+          <Botao estilo="principal" onClick={() => { setAAbrir(null); saida.reset?.(); }}>Continuar editando</Botao>
+        </div>
+      </Dialogo>
       <Dialogo aberto={janela === "salvar"} titulo={`Salvar versão ${(versoes.data[0]?.numero ?? 0) + 1}`} aoFechar={() => setJanela("")}>
-        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); salvar.mutate(); }}>
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); salvar.mutate({ esquema, texto: agora }); }}>
           <Campo rotulo="O que mudou?" dica="As versões anteriores continuam guardadas, com as extrações delas.">{(id, d) => <input id={id} aria-describedby={d} className="campo" autoFocus value={nota} onChange={(e) => setNota(e.target.value)} />}</Campo>
           <Erro erro={salvar.error} />
           <div className="flex justify-end gap-2"><Botao onClick={() => setJanela("")}>Cancelar</Botao><Botao type="submit" estilo="principal" ocupado={salvar.isPending}>Salvar</Botao></div>

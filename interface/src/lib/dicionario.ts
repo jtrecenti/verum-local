@@ -8,8 +8,8 @@ export type Tipo = "texto" | "numero" | "inteiro" | "sim_nao" | "categoria" | "l
 
 export type Campo = {
   uid: string; nome: string; titulo: string; tipo: Tipo; instrucao: string; categorias: string[]; origem: boolean; filhos: Campo[];
-  /** O que veio no esquema e a tela não edita, guardado para devolver igual. */
-  extra?: Record<string, unknown>;
+  /** O pedaço do esquema de onde veio. A tela não mostra tudo que ele pode ter; o que não foi editado volta igual. */
+  original?: { nome: string; esquema: Esquema; explicacao?: Esquema };
 };
 
 export const TIPOS: { id: Tipo; nome: string; dica: string }[] = [
@@ -33,25 +33,27 @@ export const novoCampo = (tipo: Tipo = "texto"): Campo => ({
 const tipoDe = (e: Esquema) => (Array.isArray(e.type) ? e.type.find((t) => t !== "null") : e.type) ?? "string";
 const opcoes = (e?: (string | null)[]) => (e ?? []).filter((x): x is string => !!x).map(String);
 
+function ler(c: Esquema): Pick<Campo, "tipo" | "categorias" | "filhos"> {
+  const nada = { categorias: [], filhos: [] };
+  const t = tipoDe(c);
+  if (c.enum) return { ...nada, tipo: "categoria", categorias: opcoes(c.enum) };
+  if (t === "object") return { ...nada, tipo: "bloco", filhos: paraCampos(c) };
+  if (t === "array") {
+    const { items } = c;
+    if (items && tipoDe(items) === "object") return { ...nada, tipo: "lista", filhos: paraCampos(items) };
+    if (items?.enum) return { ...nada, tipo: "multipla", categorias: opcoes(items.enum) };
+    return { ...nada, tipo: "lista_texto" };
+  }
+  const simples: Record<string, Tipo> = { number: "numero", integer: "inteiro", boolean: "sim_nao" };
+  return { ...nada, tipo: simples[t] ?? "texto" };
+}
+
 export function paraCampos(e: Esquema): Campo[] {
   const props = e.properties ?? {};
-  return Object.entries(props).filter(([n]) => !n.endsWith(SUFIXO)).map(([nome, c]) => {
-    const { type: _t, title, description, enum: categorias, items, properties: _p, ...extra } = c;
-    const base: Campo = {
-      ...novoCampo(), nome, titulo: (title as string) ?? "", instrucao: description ?? "", origem: nome + SUFIXO in props,
-      ...(Object.keys(extra).length ? { extra } : {}),
-    };
-    const t = tipoDe(c);
-    if (categorias) return { ...base, tipo: "categoria", categorias: opcoes(categorias) };
-    if (t === "object") return { ...base, tipo: "bloco", filhos: paraCampos(c) };
-    if (t === "array") {
-      if (items && tipoDe(items) === "object") return { ...base, tipo: "lista", filhos: paraCampos(items) };
-      if (items?.enum) return { ...base, tipo: "multipla", categorias: opcoes(items.enum) };
-      return { ...base, tipo: "lista_texto" };
-    }
-    const simples: Record<string, Tipo> = { number: "numero", integer: "inteiro", boolean: "sim_nao" };
-    return { ...base, tipo: simples[t] ?? "texto" };
-  });
+  return Object.entries(props).filter(([n]) => !n.endsWith(SUFIXO)).map(([nome, c]) => ({
+    ...novoCampo(), nome, titulo: (c.title as string) ?? "", instrucao: c.description ?? "", origem: nome + SUFIXO in props,
+    original: { nome, esquema: c, explicacao: props[nome + SUFIXO] }, ...ler(c),
+  }));
 }
 
 const explicacao = (nome: string): Esquema => ({
@@ -62,23 +64,55 @@ const explicacao = (nome: string): Esquema => ({
   },
 });
 
-export function paraEsquema(campos: Campo[]): Esquema {
+/** As categorias da tela são texto; se vieram como número ou com null no esquema, voltam assim. */
+function comCategorias(campo: Campo, antes: Esquema = {}): Esquema {
+  const daTela = campo.categorias.map((x) => x.trim()).filter(Boolean);
+  if (antes.enum && String(opcoes(antes.enum)) === String(daTela)) return antes;
+  const antigas = (antes.enum ?? []) as unknown[];
+  const novas = daTela.map((x) => antigas.find((v) => v !== null && String(v) === x) ?? x);
+  const deTexto = novas.some((v) => typeof v === "string");
+  const nulos = antigas.filter((v) => v === null || v === "");
+  return { ...antes, type: deTexto ? "string" : (antes.type ?? "string"), enum: [...(deTexto ? daTela : novas), ...nulos] as string[] };
+}
+
+function umCampo(c: Campo): Esquema {
+  const o = c.original?.esquema;
+  const mesmoTipo = !!o && ler(o).tipo === c.tipo;
+  const { type: _t, enum: _e, items: _i, properties: _p, required: _r, ...soltos } = o ?? {};
+  const base: Esquema = mesmoTipo ? { ...o } : soltos;
+  const titulo = c.titulo.trim();
+  const mudouTitulo = c.titulo !== ((o?.title as string) ?? "");
+  if (mudouTitulo) { if (titulo) base.title = titulo; else delete base.title; }
+  if (c.instrucao !== (o?.description ?? "")) { if (c.instrucao.trim()) base.description = c.instrucao.trim(); else delete base.description; }
+  const itens = mesmoTipo ? o.items : undefined;
+  switch (c.tipo) {
+    case "categoria": return comCategorias(c, base);
+    case "multipla": return { ...base, type: base.type ?? "array", items: comCategorias(c, itens) };
+    case "bloco": return paraEsquema(c.filhos, base);
+    case "lista": {
+      const { title, ...resto } = itens ?? {};
+      return { ...base, type: base.type ?? "array", items: paraEsquema(c.filhos, mudouTitulo ? { ...resto, ...(titulo ? { title: titulo } : {}) } : { ...resto, ...(title !== undefined ? { title } : {}) }) };
+    }
+    case "lista_texto": return mesmoTipo ? base : { ...base, type: "array", items: { type: "string" } };
+    default: return mesmoTipo ? base : { ...base, type: { texto: "string", numero: "number", inteiro: "integer", sim_nao: "boolean" }[c.tipo] };
+  }
+}
+
+/** `raiz` é o objeto de onde os campos saíram: título, descrição e o que mais houver nele se mantêm. */
+export function paraEsquema(campos: Campo[], raiz: Esquema = {}): Esquema {
   const properties: Record<string, Esquema> = {};
   for (const c of campos) {
-    const base = { ...c.extra, ...(c.titulo.trim() ? { title: c.titulo.trim() } : {}), ...(c.instrucao.trim() ? { description: c.instrucao.trim() } : {}) };
-    const categorias = c.categorias.map((x) => x.trim()).filter(Boolean);
-    const { type, ...resto }: Esquema = {
-      texto: { type: "string" }, numero: { type: "number" }, inteiro: { type: "integer" }, sim_nao: { type: "boolean" },
-      categoria: { type: "string", enum: categorias },
-      lista_texto: { type: "array", items: { type: "string" } },
-      multipla: { type: "array", items: { type: "string", enum: categorias } },
-      bloco: paraEsquema(c.filhos),
-      lista: { type: "array", items: { ...paraEsquema(c.filhos), ...(c.titulo.trim() ? { title: c.titulo.trim() } : {}) } },
-    }[c.tipo];
-    properties[c.nome] = { type, ...base, ...resto };
-    if (c.origem && c.tipo !== "bloco" && c.tipo !== "lista") properties[c.nome + SUFIXO] = explicacao(c.nome);
+    properties[c.nome] = umCampo(c);
+    if (c.origem && c.tipo !== "bloco" && c.tipo !== "lista") {
+      const { nome, explicacao: antes } = c.original ?? {};
+      // o texto padrão cita o nome da variável; o escrito por alguém fica como está
+      const padrao = antes?.description === explicacao(nome ?? "").description;
+      properties[c.nome + SUFIXO] = antes ? (padrao ? { ...antes, description: explicacao(c.nome).description } : antes) : explicacao(c.nome);
+    }
   }
-  return { type: "object", properties };
+  const { required, ...resto } = raiz;
+  // variável renomeada ou excluída sai da lista de obrigatórias, que apontaria para o nada
+  return { ...resto, type: raiz.type ?? "object", properties, ...(Array.isArray(required) ? { required: required.filter((n) => n in properties) } : {}) };
 }
 
 /** Transforma o que a pessoa digita em nome válido: "Data do Fato" vira `data_do_fato`. */

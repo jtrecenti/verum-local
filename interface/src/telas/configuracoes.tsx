@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, KeyRound, RotateCcw, Upload } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api, type Armazenamento, type Configuracoes as Dados, type Diagnostico, type Preferencias, type Provedor, type Tema } from "@/lib/api";
-import { bytes, dataHora, plural, usd } from "@/lib/formato";
+import { api, impede, type Armazenamento, type Configuracoes as Dados, type Diagnostico, type Preferencias, type Provedor, type Tema } from "@/lib/api";
+import { bytes, dataHora, lerNumero, plural, usd, valorEmTexto } from "@/lib/formato";
 import { Aviso, Botao, Cabecalho, Campo, Carregando, Dialogo, Erro } from "@/partes/basicos";
 
 function Secao({ titulo, descricao, children }: { titulo: string; descricao?: string; children: ReactNode }) {
@@ -82,7 +82,13 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
   const salvar = useMutation({
     mutationFn: () => {
       const corpo: Partial<Preferencias> = { provedor, modelo, esforco };
-      if (preco?.entrada && preco.saida) corpo.precos = { ...p.precos, [chave]: { entrada: Number(preco.entrada.replace(",", ".")), saida: Number(preco.saida.replace(",", ".")) } };
+      if (preco) {
+        const { [chave]: _antigo, ...outros } = p.precos;
+        const [entrada, saida] = [lerNumero(preco.entrada), lerNumero(preco.saida)];
+        if (!preco.entrada.trim() && !preco.saida.trim()) corpo.precos = outros;
+        else if (entrada === null || saida === null) throw new Error("Informe os dois preços, de entrada e de saída, como 0,25. Deixe os dois em branco para voltar ao preço conhecido.");
+        else corpo.precos = { ...outros, [chave]: { entrada, saida } };
+      }
       if (janela) corpo.janelas = { ...p.janelas, [chave]: Number(janela) };
       return api("/configuracoes", { metodo: "PATCH", corpo });
     },
@@ -109,7 +115,7 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
             <label>Entrada (US$)<input className="campo w-28" inputMode="decimal" value={preco.entrada} onChange={(e) => setPreco({ ...preco, entrada: e.target.value })} /></label>
             <label>Saída (US$)<input className="campo w-28" inputMode="decimal" value={preco.saida} onChange={(e) => setPreco({ ...preco, saida: e.target.value })} /></label>
             <label>Janela (tokens)<input className="campo w-32" inputMode="numeric" placeholder={String(p.janelas[chave] ?? conhecido?.janela ?? "automática")} value={janela} onChange={(e) => setJanela(e.target.value.replace(/\D/g, ""))} /></label>
-          </div> : <button type="button" className="mt-1 text-azul-700 underline" onClick={() => setPreco({ entrada: String(precoAtual?.entrada ?? conhecido?.entrada_usd ?? ""), saida: String(precoAtual?.saida ?? conhecido?.saida_usd ?? "") })}>Corrigir preço ou janela</button>}
+          </div> : <button type="button" className="mt-1 text-azul-700 underline" onClick={() => setPreco({ entrada: valorEmTexto(precoAtual?.entrada ?? conhecido?.entrada_usd), saida: valorEmTexto(precoAtual?.saida ?? conhecido?.saida_usd) })}>Corrigir preço ou janela</button>}
         </div>
       )}
       <Erro erro={salvar.error} />
@@ -120,11 +126,15 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
 
 function Limites({ d }: { d: Dados }) {
   const qc = useQueryClient();
-  const [teto, setTeto] = useState(String(d.preferencias.teto_mensal_usd));
+  const [teto, setTeto] = useState(valorEmTexto(d.preferencias.teto_mensal_usd));
   const [paralelo, setParalelo] = useState(String(d.preferencias.paralelismo));
-  const salvar = useMutation({ mutationFn: () => api("/configuracoes", { metodo: "PATCH", corpo: { teto_mensal_usd: Number(teto.replace(",", ".")), paralelismo: Number(paralelo) } }), onSuccess: () => qc.invalidateQueries({ queryKey: ["config"] }) });
+  const salvar = useMutation({ mutationFn: async () => {
+    const valor = lerNumero(teto);
+    if (valor === null) throw new Error("Não entendi o teto. Escreva um número, como 50 ou 1.000,50. Zero desliga.");
+    await api("/configuracoes", { metodo: "PATCH", corpo: { teto_mensal_usd: valor, paralelismo: Number(paralelo) } });
+  }, onSuccess: () => qc.invalidateQueries({ queryKey: ["config"] }) });
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); salvar.mutate(); }}>
+    <form className="space-y-4" onChange={() => salvar.reset()} onSubmit={(e) => { e.preventDefault(); salvar.mutate(); }}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo rotulo="Teto mensal (US$)" dica={<>Ao chegar nele, a extração para. Zero desliga. Gasto deste mês: {usd(d.gasto_do_mes_usd)}.</>}>{(id, dica) => <input id={id} aria-describedby={dica} className="campo" inputMode="decimal" value={teto} onChange={(e) => setTeto(e.target.value)} required />}</Campo>
         <Campo rotulo="Documentos ao mesmo tempo" dica="De 1 a 16. Diminua se o provedor reclamar do ritmo.">{(id, dica) => <input id={id} aria-describedby={dica} className="campo" type="number" min={1} max={16} value={paralelo} onChange={(e) => setParalelo(e.target.value)} required />}</Campo>
@@ -149,9 +159,14 @@ function Dados_() {
       const form = new FormData(); form.append("arquivo", arquivo!);
       return api<{ documentos: number; guardado_em?: string }>("/armazenamento/restaurar", { form });
     },
-    onSettled: () => { setArquivo(null); setVoltar(null); void qc.invalidateQueries(); },
+    onSettled: () => {
+      setArquivo(null); setVoltar(null);
+      // os números dos temas e documentos se repetem entre um banco e outro: nada do anterior serve
+      qc.removeQueries({ type: "inactive" });
+      void qc.invalidateQueries();
+    },
   });
-  if (error) return <Erro erro={error} />;
+  if (impede({ data: a, error })) return <Erro erro={error} />;
   if (!a) return <Carregando />;
   return (
     <div className="space-y-5">
@@ -184,7 +199,7 @@ function Dados_() {
 
 function Saude() {
   const { data, error, refetch, isFetching } = useQuery({ queryKey: ["diagnostico"], queryFn: () => api<Diagnostico>("/diagnostico") });
-  if (error) return <Erro erro={error} />;
+  if (impede({ data, error })) return <Erro erro={error} />;
   if (!data) return <Carregando />;
   const cor = { ok: "bg-certo", aviso: "bg-laranja", erro: "bg-perigo" };
   const nome = { ok: "Certo", aviso: "Atenção", erro: "Problema" };
@@ -223,7 +238,7 @@ export function Configuracoes() {
   // Fica aqui porque o formulário renasce quando o modelo salvo muda, e o aviso sumiria com ele.
   const [salvo, setSalvo] = useState(false);
   const { data: d, error } = useQuery({ queryKey: ["config"], queryFn: () => api<Dados>("/configuracoes") });
-  if (error) return <Erro erro={error} />;
+  if (impede({ data: d, error })) return <Erro erro={error} />;
   if (!d) return <Carregando />;
   return (
     <>

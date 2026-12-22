@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpenText, ClipboardCheck, Download, FileStack, LayoutDashboard, LifeBuoy, ListChecks, type LucideIcon, Menu, Plus, Settings } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
-import { api, type Configuracoes, type Tema } from "@/lib/api";
+import { api, type Configuracoes, servidor, type Tema } from "@/lib/api";
 import { usd } from "@/lib/formato";
 import { Aviso } from "@/partes/basicos";
 import { NovoTema } from "@/partes/novo-tema";
@@ -14,6 +14,18 @@ function Item({ para, icone: Icone, children, fim }: { para: string; icone: Luci
       <Icone className="size-[1.15rem]" aria-hidden />{children}
     </NavLink>
   );
+}
+
+function ForaDoAr() {
+  const qc = useQueryClient();
+  const fora = useSyncExternalStore(servidor.assinar, servidor.fora);
+  const estava = useRef(false);
+  useQuery({ queryKey: ["vivo"], queryFn: () => api("/saude"), enabled: fora, refetchInterval: 2000, retry: false });
+  useEffect(() => {
+    if (estava.current && !fora) void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "vivo" });
+    estava.current = fora;
+  }, [fora, qc]);
+  return fora ? <Aviso tom="erro" titulo="O Verum não está respondendo" className="mb-6">Confira se ele está ligado. Esta tela volta a funcionar sozinha quando ele responder.</Aviso> : null;
 }
 
 export function Moldura() {
@@ -77,6 +89,7 @@ export function Moldura() {
       </aside>
       <main id="conteudo" className="min-w-0 flex-1 px-5 py-7 lg:px-9">
         <div className={local.pathname.includes("/revisao/") ? "" : "mx-auto max-w-6xl"}>
+          <ForaDoAr />
           {c?.sumiria_com_o_conteiner && (
             <Aviso tom="erro" titulo="Seus dados vão sumir quando o contêiner for recriado" className="mb-6">
               Nenhuma pasta do computador está ligada a /dados. Pare o Verum e use o compose.yaml do projeto, ou acrescente <code>-v ./verum-dados:/dados</code>.
