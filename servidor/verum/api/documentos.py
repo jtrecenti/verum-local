@@ -109,7 +109,7 @@ def guardar(tema_id: int, nome: str, entrada: BinaryIO) -> dict:
             if repetido and armazenamento.pdf(repetido.id) is None:
                 # o documento existe e o PDF dele sumiu da pasta: este é o que faltava
                 armazenamento.instalar(parcial, repetido.id, repetido.nome)
-                if repetido.situacao_texto == "erro":
+                if repetido.situacao_texto == "erro" or not armazenamento.ler_texto(repetido.id):
                     repetido.situacao_texto, repetido.erro_texto = "aguardando", ""
                     s.add(Tarefa(tipo="texto", documento_id=repetido.id))
                 return {"nome": nome, "id": repetido.id, "resultado": "incluido",

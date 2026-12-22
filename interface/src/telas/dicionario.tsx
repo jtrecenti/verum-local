@@ -113,11 +113,13 @@ function Gerar({ tema, aoFechar, aoPropor }: { tema: string; aoFechar: () => voi
   const [objetivo, setObjetivo] = useState("");
   const [doc, setDoc] = useState("");
   const docs = useQuery({ queryKey: ["documentos", tema, "para-revisar"], queryFn: () => api<ListaDeDocumentos>(`/documentos?tema_id=${tema}&por_pagina=1000`) });
-  const gerar = useMutation({ mutationFn: () => api<{ esquema: Esquema }>("/dicionarios/gerar", { corpo: { objetivo, documento_id: doc || null } }), onSuccess: (r) => aoPropor(r.esquema) });
+  const gerar = useMutation({ mutationFn: () => api<{ esquema: Esquema }>("/dicionarios/gerar", { corpo: { objetivo, documento_id: doc || null } }) });
   const prontos = docs.data?.itens.filter((d) => d.situacao_texto === "pronto") ?? [];
   return (
     <Dialogo aberto titulo="Montar com IA" aoFechar={aoFechar}>
-      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); gerar.mutate(); }}>
+      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); 
+        // aqui, e não na criação da mutação: se a pessoa fechar o diálogo antes, a proposta não troca nada
+        gerar.mutate(undefined, { onSuccess: (r) => aoPropor(r.esquema) }); }}>
         <Campo rotulo="O que você quer estudar?" dica="Descreva o tipo de documento e as perguntas da pesquisa.">
           {(id, d) => <textarea id={id} aria-describedby={d} rows={5} className="campo" required minLength={10} value={objetivo} onChange={(e) => setObjetivo(e.target.value)} placeholder="Sentenças sobre plano de saúde: quem pede, o que pede, se ganhou, valor do dano moral e fundamento." />}
         </Campo>
@@ -141,7 +143,6 @@ function EditorJson({ esquema, aoFechar, aoUsar }: { esquema: Esquema; aoFechar:
       if (!r.valido) throw new Error(r.erros.join(" "));
       return e;
     },
-    onSuccess: aoUsar,
   });
   const baixar = () => {
     const a = document.createElement("a");
@@ -156,7 +157,7 @@ function EditorJson({ esquema, aoFechar, aoUsar }: { esquema: Esquema; aoFechar:
         <label className="mr-auto inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 font-medium text-azul-700 hover:bg-azul-50"><Upload className="size-4" aria-hidden />Abrir arquivo
           <input type="file" accept=".json,application/json" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setTexto(await f.text()); }} /></label>
         <Botao onClick={baixar}><Download className="size-4" aria-hidden />Baixar</Botao>
-        <Botao estilo="principal" ocupado={validar.isPending} onClick={() => validar.mutate()}>Usar este dicionário</Botao>
+        <Botao estilo="principal" ocupado={validar.isPending} onClick={() => validar.mutate(undefined, { onSuccess: aoUsar })}>Usar este dicionário</Botao>
       </div>
     </Dialogo>
   );

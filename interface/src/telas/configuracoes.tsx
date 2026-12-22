@@ -85,7 +85,9 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
       if (preco) {
         const { [chave]: _antigo, ...outros } = p.precos;
         const [entrada, saida] = [lerNumero(preco.entrada), lerNumero(preco.saida)];
-        if (!preco.entrada.trim() && !preco.saida.trim()) corpo.precos = outros;
+        // igual ao da tabela não vira preço fixo: a tabela sabe das faixas e das mudanças de data
+        const daTabela = conhecido && entrada === conhecido.entrada_usd && saida === conhecido.saida_usd;
+        if (daTabela || (!preco.entrada.trim() && !preco.saida.trim())) corpo.precos = outros;
         else if (entrada === null || saida === null) throw new Error("Informe os dois preços, de entrada e de saída, como 0,25. Deixe os dois em branco para voltar ao preço conhecido.");
         else corpo.precos = { ...outros, [chave]: { entrada, saida } };
       }

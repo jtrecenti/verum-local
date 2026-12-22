@@ -34,6 +34,8 @@ describe("dicionário", () => {
   const deFora: Esquema = {
     type: "object", title: "Raiz", description: "De outro lugar", required: ["n", "lista"],
     properties: {
+      zero: { type: "integer", enum: [0, 1] as never },
+      bloco__explicacao: { type: "object", description: "de um bloco", properties: { pagina: { type: "integer" } } },
       n: { type: ["integer", "null"], enum: [1, 2, null] as never, minimum: 1 },
       n__explicacao: { type: "object", description: "Texto escrito à mão", properties: { trecho: { type: "string" } } },
       idades: { type: "array", items: { type: "integer", description: "Uma idade" }, minItems: 1 },
@@ -47,12 +49,17 @@ describe("dicionário", () => {
   });
   it("editar um campo não mexe nos outros nem no resto dele", () => {
     const c = paraCampos(deFora);
+    expect(c.shift()!.categorias).toEqual(["0", "1"]);
     c[0] = { ...c[0]!, categorias: ["1", "2", "3 ou mais"], instrucao: "Novo" };
     c[1] = { ...c[1]!, nome: "anos" };
     const e = paraEsquema(c, deFora);
     expect(e.properties!.n).toEqual({ type: "string", enum: ["1", "2", "3 ou mais", null], minimum: 1, description: "Novo" });
     expect(e.properties!.anos).toEqual(deFora.properties!.idades);
     expect(e.properties!.lista).toEqual(deFora.properties!.lista);
+  });
+  it("separar uma categoria com vírgula em duas é uma mudança", () => {
+    const [c] = paraCampos({ properties: { x: { type: "string", enum: ["Furto,Roubo"] } } });
+    expect(paraEsquema([{ ...c!, categorias: ["Furto", "Roubo"] }]).properties!.x!.enum).toEqual(["Furto", "Roubo"]);
   });
   it("mudar o tipo não deixa resto do tipo antigo", () => {
     const [c] = paraCampos({ properties: { x: { type: "array", items: { type: "integer" }, description: "d" } } });

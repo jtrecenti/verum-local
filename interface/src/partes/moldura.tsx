@@ -3,8 +3,9 @@ import { BookOpenText, ClipboardCheck, Download, FileStack, LayoutDashboard, Lif
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { api, type Configuracoes, servidor, type Tema } from "@/lib/api";
+import { limparFalha, useFalhas } from "@/lib/falhas";
 import { usd } from "@/lib/formato";
-import { Aviso } from "@/partes/basicos";
+import { Aviso, Botao } from "@/partes/basicos";
 import { NovoTema } from "@/partes/novo-tema";
 
 function Item({ para, icone: Icone, children, fim }: { para: string; icone: LucideIcon; children: string; fim?: boolean }) {
@@ -26,6 +27,16 @@ function ForaDoAr() {
     estava.current = fora;
   }, [fora, qc]);
   return fora ? <Aviso tom="erro" titulo="O Verum não está respondendo" className="mb-6">Confira se ele está ligado. Esta tela volta a funcionar sozinha quando ele responder.</Aviso> : null;
+}
+
+/** A pessoa digitou e saiu; o servidor recusou depois. Vale em qualquer tela. */
+function NaoGravadas() {
+  const { documento } = useParams();
+  const de = useFalhas().find((f) => f.documento !== documento);
+  if (!de) return null;
+  return <Aviso tom="erro" className="mb-6" titulo="Uma avaliação não foi gravada">
+    {de.mensagem} <span className="mt-1 flex items-center gap-3"><Link className="underline" to={`/temas/${de.tema}/revisao/${de.documento}`}>Voltar ao documento</Link><Botao pequeno onClick={() => limparFalha(de.documento)}>Deixar como estava</Botao></span>
+  </Aviso>;
 }
 
 export function Moldura() {
@@ -90,12 +101,13 @@ export function Moldura() {
       <main id="conteudo" className="min-w-0 flex-1 px-5 py-7 lg:px-9">
         <div className={local.pathname.includes("/revisao/") ? "" : "mx-auto max-w-6xl"}>
           <ForaDoAr />
+          <NaoGravadas />
           {c?.sumiria_com_o_conteiner && (
             <Aviso tom="erro" titulo="Seus dados vão sumir quando o contêiner for recriado" className="mb-6">
               Nenhuma pasta do computador está ligada a /dados. Pare o Verum e use o compose.yaml do projeto, ou acrescente <code>-v ./verum-dados:/dados</code>.
             </Aviso>
           )}
-          {c?.aviso && <Aviso tom="aviso" titulo="O banco de dados foi recuperado" className="mb-6">{c.aviso}</Aviso>}
+          {c?.aviso && <Aviso tom="aviso" titulo="Atenção aos seus dados" className="mb-6">{c.aviso}</Aviso>}
           <Outlet />
         </div>
       </main>

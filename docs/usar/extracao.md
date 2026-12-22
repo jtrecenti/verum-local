@@ -62,6 +62,7 @@ Quando algo dá errado, o que acontece depende do motivo:
 | Provedor pediu para ir mais devagar, rede caiu | Espera e tenta de novo, com intervalos maiores |
 | Chave recusada ou sem saldo | Para a extração inteira e avisa |
 | Teto mensal atingido | Para antes do próximo documento |
-| Dicionário complexo demais para o provedor | Divide o dicionário e lê o documento mais de uma vez |
+| Dicionário complexo demais para o provedor | Divide o dicionário e lê o documento mais de uma vez. Se parar no meio, retoma sem pagar de novo pelas partes prontas |
 | Resposta fora do formato | Tenta mais uma vez e marca o documento com erro. As duas são cobradas |
+| O texto lido sumiu da pasta | Lê o PDF de novo antes de extrair |
 | Erro só naquele documento | Marca o documento e segue |

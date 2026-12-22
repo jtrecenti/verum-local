@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from verum import armazenamento, banco, copias, gastos, preferencias, texto
 from verum.config import nucleos
-from verum.extrair import Resultado, extrair
+from verum.extrair import Parcial, Resultado, extrair
 from verum.modelos import Avaliacao, Documento, Extracao, Lote, Tarefa, agora
 from verum.nucleo.esquema import mesma_pergunta
 from verum.nucleo.revisao import achatar, derivar
@@ -48,6 +48,7 @@ class Fila:
         self._threads: list[threading.Thread] = []
         self._extraindo = 0
         self._local = threading.local()
+        self._meias: dict[tuple[int, int], Parcial] = {}
 
     def _tarefa(self, s: Session, id_: int) -> Tarefa | None:
         """A tarefa em que esta thread trabalha, ou None se ela não existe mais."""
@@ -113,7 +114,6 @@ class Fila:
     def _trabalhar(self, tipo: str, fazer) -> None:
         while not self._parar.is_set():
             id_ = None
-            self._local.epoca = banco.epoca
             try:
                 id_ = self._pegar(tipo)
                 if id_ is not None:
@@ -162,6 +162,8 @@ class Fila:
         achada, gravou = None, False
         try:
             with banco.escrever() as s:
+                # aqui dentro nenhuma restauração troca o banco: a tarefa e a época combinam
+                self._local.epoca = banco.epoca
                 achada = s.scalar(consulta)
                 if achada is not None:
                     s.execute(
@@ -244,22 +246,49 @@ class Fila:
                 interromper(s, lote.id, motivo)
                 return None
 
+        lido = armazenamento.ler_texto(doc_id)
+        if not lido:
+            return self._sem_texto(id_)
+
         def pagar(entrada: int, saida: int) -> None:
             self._insistir(
                 lambda: gastos.registrar(lote.provedor, lote.modelo, "extracao", entrada, saida))
 
+        # o que já foi lido e pago antes de um limite de ritmo não se paga de novo
+        meia = (self._local.epoca, id_)
         try:
             r = extrair(
-                esquema, armazenamento.ler_texto(doc_id), provedor=lote.provedor,
+                esquema, lido, provedor=lote.provedor,
                 modelo=lote.modelo, esforco=lote.esforco, precos=prefs["precos"],
                 janelas=prefs["janelas"], ao_pagar=pagar,
+                parcial=self._meias.setdefault(meia, Parcial()),
             )
         except ErroDoProvedor as e:
-            return self._tratar_erro(id_, e)
+            if not self._tratar_erro(id_, e):
+                self._meias.pop(meia, None)
+            return None
         except ValueError as e:
+            self._meias.pop(meia, None)
             return self._terminar_mal(id_, str(e))
         self._insistir(lambda: self._gravar_extracao(id_, doc_id, lote, esquema, r))
+        self._meias.pop(meia, None)
         return None
+
+    def _sem_texto(self, id_: int) -> None:
+        """O modelo cobraria para ler nada. Se o PDF está aí, lê de novo e a extração espera."""
+        with banco.escrever() as s:
+            t = self._tarefa(s, id_)
+            if t is None:
+                return
+            tem_pdf = armazenamento.pdf(t.documento_id) is not None and t.tentativas < 3
+            if tem_pdf:
+                t.estado, t.documento.situacao_texto = "pendente", "aguardando"
+                s.add(Tarefa(tipo="texto", documento_id=t.documento_id))
+        if tem_pdf:
+            self.acordar()
+        else:
+            self._terminar_mal(id_, "O PDF e o texto deste documento não estão na pasta de dados. "
+                                    "Envie o arquivo de novo.")
 
     def _gravar_extracao(self, id_: int, doc_id: str, lote: Lote, esquema: dict, r: Resultado) -> None:
         with banco.escrever() as s:
@@ -281,23 +310,25 @@ class Fila:
                 aproveitar_revisao(s, anterior, nova, esquema)
             t.estado, t.erro, t.terminado_em = "feita", "", agora()
 
-    def _tratar_erro(self, id_: int, e: ErroDoProvedor) -> None:
+    def _tratar_erro(self, id_: int, e: ErroDoProvedor) -> bool:
+        """Verdadeiro se a tarefa vai ser tentada de novo."""
         with banco.escrever() as s:
             t = self._tarefa(s, id_)
             if t is None:
-                return
+                return False
             if t.lote.interrompido:  # cancelado enquanto a chamada estava no ar
                 t.estado, t.erro, t.terminado_em = "cancelada", t.lote.interrompido, agora()
-                return
+                return False
             limite = TENTATIVAS_DE_RESPOSTA_RUIM if e.tipo == "resposta" else TENTATIVAS
             if e.tipo in TENTA_DE_NOVO and t.tentativas < limite:
                 espera = e.espera or min(5 * 2**t.tentativas, 300)
                 t.estado, t.erro = "pendente", e.mensagem
                 t.tentar_apos = agora() + timedelta(seconds=espera)
-                return
+                return True
             t.estado, t.erro, t.terminado_em = "erro", e.mensagem, agora()
             if e.tipo in PARA_O_LOTE:
                 interromper(s, t.lote_id, e.mensagem)
+            return False
 
 
 def ultima_extracao(s: Session, documento_id: str) -> Extracao | None:

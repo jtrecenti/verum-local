@@ -18,6 +18,7 @@ import tempfile
 import threading
 import zipfile
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
@@ -78,6 +79,8 @@ def _fazer(motivo: str, conferir: bool) -> Path:
         banco.copiar(banco.caminho(), nova)
         defeito = banco.integro(nova) if conferir else ""
     except sqlite3.DatabaseError as e:
+        if not banco.corrompido(e):  # disco cheio, por exemplo: o banco está bom
+            raise
         defeito = str(e)
     if defeito:
         # sair antes de reciclar: cópias de um banco ruim empurrariam as boas para fora
@@ -120,40 +123,53 @@ def caminho_da_copia(nome: str) -> Path:
 
 
 def socorrer_banco() -> str | None:
-    """Ao ligar: se o banco estiver corrompido, volta a última cópia boa.
+    """Ao ligar: se o banco estiver corrompido ou sumido, volta a última cópia boa.
 
     O arquivo ruim nunca é apagado, só sai do caminho. Devolve o aviso para a tela.
     """
     atual = banco.caminho()
-    if not atual.exists():
+    if not atual.exists() or not atual.stat().st_size:
+        # sem banco e sem nada feito, é a primeira vez; com cópias, algo se perdeu
+        if not listar() and not any(armazenamento.pasta("documentos").iterdir()):
+            return None
+        o_que, guardado = "não estava na pasta de dados", ""
+    elif defeito := banco.integro(atual):
+        log.error("banco corrompido: %s", defeito)
+        ruim = atual.with_name(f"verum-corrompido-{_marca()}.db")
+        o_que, guardado = "estava corrompido", f" O arquivo com defeito foi guardado como {ruim.name}."
+    else:
         return None
-    problema = banco.integro(atual)
-    if not problema:
-        return None
-    log.error("banco corrompido: %s", problema)
-    ruim = atual.with_name(f"verum-corrompido-{_marca()}.db")
-    atual.replace(ruim)
+
+    boa = next((c for c in listar() if _serve(c["nome"])), None)
+    novo = atual.with_suffix(".voltando")
+    if boa:  # primeiro a cópia, inteira; se o disco encher aqui, nada saiu do lugar
+        banco.copiar(caminho_da_copia(boa["nome"]), novo)
     diario = atual.with_name(f"{atual.name}-journal")
-    if diario.exists():
-        diario.replace(ruim.with_name(f"{ruim.name}-journal"))
-    for c in listar():
-        copia = caminho_da_copia(c["nome"])
-        try:
-            boa = not banco.integro(copia)
-        except banco.BancoInacessivel:
-            boa = False
-        if boa:
-            banco.copiar(copia, atual)
-            return (
-                f"O banco de dados estava corrompido e foi trocado pela cópia de "
-                f"{datetime.fromisoformat(c['criada_em']):%d/%m/%Y às %H:%M}. O que foi feito "
-                f"depois disso não está aqui. O arquivo com defeito foi guardado como {ruim.name}."
-            )
+    if guardado:
+        atual.replace(ruim)
+        if diario.exists():
+            diario.replace(ruim.with_name(f"{ruim.name}-journal"))
+    # um diário do banco antigo seria aplicado por cima do novo
+    diario.unlink(missing_ok=True)
+    if boa:
+        novo.replace(atual)
+        armazenamento.sincronizar_pasta(armazenamento.raiz())
+        return (
+            f"O banco de dados {o_que} e foi trocado pela cópia de "
+            f"{datetime.fromisoformat(boa['criada_em']):%d/%m/%Y às %H:%M}. O que foi feito "
+            f"depois disso não está aqui.{guardado}"
+        )
     return (
-        f"O banco de dados estava corrompido e não havia cópia boa para voltar. O Verum começou "
-        f"um banco novo. O arquivo com defeito foi guardado como {ruim.name}, e os PDFs continuam "
-        "na pasta documentos."
+        f"O banco de dados {o_que} e não havia cópia boa para voltar. O Verum começou um banco "
+        f"novo.{guardado} Os PDFs continuam na pasta documentos."
     )
+
+
+def _serve(nome: str) -> bool:
+    try:
+        return not banco.integro(caminho_da_copia(nome))
+    except banco.BancoInacessivel:
+        return False
 
 
 # --------------------------------------------------------------------------- #
@@ -283,29 +299,38 @@ def restaurar_completa(arquivo: BinaryIO) -> dict:
         novo = trabalho / banco.NOME
         _conferir_banco(novo)
         banco.migrar(novo)
-        _preparar_para_voltar(novo)
         (trabalho / "documentos").mkdir(exist_ok=True)
         guarda = armazenamento.pasta("copias") / f"antes-de-restaurar-{_marca()}"
-        with banco.portao.fechar():
-            banco.esquecer_engine()
+        with banco.portao.fechar(), _ou_segue_como_estava():
+            _preparar_para_voltar(novo)
             guarda.mkdir()
             # São quatro trocas de nome, e a luz pode cair entre duas. O bilhete diz a
             # quem ligar depois que a troca não terminou; apagá-lo é o que a confirma.
             armazenamento.gravar(_bilhete(), json.dumps({"guarda": guarda.name}).encode())
-            try:
-                for atual, velho in _lugares(guarda):
-                    atual.replace(velho)
-                    (trabalho / atual.name).replace(atual)
-                armazenamento.sincronizar_pasta(guarda)
-                armazenamento.sincronizar_pasta(armazenamento.raiz())
-            except OSError:
-                desfazer_restauracao()
-                raise
+            for atual, velho in _lugares(guarda):
+                atual.replace(velho)
+                (trabalho / atual.name).replace(atual)
+            armazenamento.sincronizar_pasta(guarda)
+            armazenamento.sincronizar_pasta(armazenamento.raiz())
             _bilhete().unlink()
             armazenamento.sincronizar_pasta(armazenamento.raiz())
         return {"documentos": manifesto.get("documentos", 0), "guardado_em": f"copias/{guarda.name}"}
     finally:
         shutil.rmtree(trabalho, ignore_errors=True)
+
+
+@contextmanager
+def _ou_segue_como_estava() -> Iterator[None]:
+    """Fecha o banco para a troca. Se ela falhar, os dados são os mesmos de antes, e a
+    extração que estava no ar, já paga, ainda pode ser gravada."""
+    epoca = banco.epoca
+    banco.esquecer_engine()
+    try:
+        yield
+    except Exception:
+        desfazer_restauracao()
+        banco.epoca = epoca
+        raise
 
 
 def _bilhete() -> Path:
@@ -381,14 +406,19 @@ def restaurar_banco(nome: str) -> dict:
     banco.copiar(origem, novo)
     try:
         banco.migrar(novo)
-        with banco.portao.fechar():
+        with banco.portao.fechar(), _ou_segue_como_estava():
             # sem conferir: quem volta a uma cópia pode estar fugindo de um banco ruim
             fazer("restauracao", conferir=False)
             _preparar_para_voltar(novo)
-            banco.esquecer_engine()
             novo.replace(banco.caminho())
     finally:
         novo.unlink(missing_ok=True)
+    return trazer_da_lixeira()
+
+
+def trazer_da_lixeira() -> dict:
+    """Os PDFs de documentos que voltaram com a cópia. Também ao ligar: a luz pode ter caído
+    entre a troca do banco e este passo, e a lixeira é esvaziada em 30 dias."""
     con = sqlite3.connect(banco.caminho())
     ids = [r[0] for r in con.execute("SELECT id FROM documentos")]
     con.close()

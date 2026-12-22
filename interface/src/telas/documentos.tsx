@@ -49,6 +49,9 @@ export function Documentos() {
     refetchInterval: (q) => (ANDANDO.some((s) => q.state.data?.contagem[s]) ? 1200 : false),
   });
   const andando = ANDANDO.some((s) => lista.data?.contagem[s]);
+  // cada documento pronto muda o gasto do mês, que fica no menu
+  const feitos = (lista.data?.contagem.extraido ?? 0) + (lista.data?.contagem.erro ?? 0);
+  useEffect(() => { void qc.invalidateQueries({ queryKey: ["config"] }); }, [feitos, andando, qc]);
   const lotes = useQuery({ queryKey: ["lotes", tema], queryFn: () => api<Lote[]>(`/lotes?tema_id=${tema}&limite=3`), refetchInterval: andando ? 1200 : false });
   const entrada = useQuery({ queryKey: ["entrada"], queryFn: () => api<{ total: number }>("/entrada"), refetchInterval: 15_000 });
   const importar = useMutation({

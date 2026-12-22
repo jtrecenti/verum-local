@@ -22,7 +22,7 @@ A função recebe os dados do documento, já com as suas correções. Ela devolv
 |---|---|
 | `data(x)` | Lê `15/03/2021` ou `2021-03-15` como data |
 | `dias(a, b)` | Dias de `a` até `b`. Negativo se `b` vem antes |
-| `numero(x)` | Lê `R$ 1.234,56` como `1234.56` |
+| `numero(x)` | Lê `R$ 1.234,56` como `1234.56` e `50 mil` como `50000`. Dois números no mesmo texto não viram nenhum |
 | `vazio(x)` | Verdadeiro para vazio, "não consta", "sem informação" |
 | `simples(x)` | Texto sem acento e em minúsculas, para comparar |
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -163,6 +164,8 @@ def _restaurar(fazer, *args) -> dict:
         raise HTTPException(507, str(e)) from e
     except (TimeoutError, RuntimeError) as e:
         raise HTTPException(409, str(e)) from e
+    except (sqlite3.DatabaseError, OSError) as e:
+        raise HTTPException(507, f"A restauração falhou e nada mudou. ({e})") from e
     estado["aviso"] = ""
     fila.retomar()
     return saida
@@ -180,6 +183,8 @@ def copiar_agora() -> dict:
         return {"nome": copias.fazer("manual").name}
     except copias.BancoComDefeito as e:
         raise HTTPException(500, str(e)) from e
+    except (sqlite3.DatabaseError, banco.BancoInacessivel, OSError) as e:
+        raise HTTPException(507, f"Não consegui fazer a cópia. Confira o espaço livre no disco. ({e})") from e
 
 
 @rotas.post("/armazenamento/copias/{nome}/restaurar")

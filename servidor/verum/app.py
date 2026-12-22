@@ -52,6 +52,7 @@ def preparar_dados() -> None:
         if versao and versao != banco.versao_atual_do_codigo():
             copias.fazer("atualizacao")
     banco.migrar()
+    copias.trazer_da_lixeira()
 
 
 @asynccontextmanager

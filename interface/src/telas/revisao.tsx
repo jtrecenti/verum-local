@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, HelpCircle,
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { api, impede, type ListaDeDocumentos, type Resultado, type Revisao as Dados, type Variavel } from "@/lib/api";
+import { anotarFalha, type Falha, limparFalha, useFalhas } from "@/lib/falhas";
 import { dataHora, numero, rotulo, rotuloDoGrupo, usd, valorEmTexto } from "@/lib/formato";
 import { Aviso, Barra, Botao, Cabecalho, Carregando, Dialogo, Erro, Vazio } from "@/partes/basicos";
 import { PaginaDoPdf } from "@/partes/pagina-do-pdf";
@@ -26,7 +27,6 @@ export function EscolherRevisao() {
   return <><Cabecalho titulo="Revisão" /><Vazio titulo="Nada para revisar ainda"><p>Primeiro extraia os dados de algum documento.</p><Link className="text-azul-700 underline" to={`/temas/${tema}/documentos`}>Ir para Documentos</Link></Vazio></>;
 }
 
-type Falha = Julgar & { documento: string; mensagem: string };
 type Julgar = { caminho: string; resultado: Resultado | null; valor_corrigido?: unknown; tem_correcao?: boolean; nota?: string };
 
 const JULGAMENTOS = [
@@ -42,10 +42,11 @@ const mudar = (v: Variavel, resultado: Resultado | null): Julgar => {
   return { caminho: v.caminho, resultado, nota: a?.nota ?? "", ...(a && corrige ? { valor_corrigido: a.valor_corrigido, tem_correcao: a.tem_correcao } : {}) };
 };
 
-function Correcao({ v, falhou, julgar }: { v: Variavel; falhou: boolean; julgar: (j: Julgar) => void }) {
+function Correcao({ v, falha, julgar }: { v: Variavel; falha?: Falha; julgar: (j: Julgar) => void }) {
   const a = v.avaliacao!;
   const inicial = a.tem_correcao ? valorEmTexto(a.valor_corrigido) : "";
-  const [texto, setTexto] = useState(inicial);
+  const falhou = falha?.digitado !== undefined;
+  const [texto, setTexto] = useState(falhou ? valorEmTexto(falha.digitado) : inicial);
   const [vazio, setVazio] = useState(a.tem_correcao && inicial === "");
   // se o servidor recusou, o que a pessoa digitou fica no campo para ela arrumar
   useEffect(() => { if (falhou) return; setTexto(inicial); setVazio(a.tem_correcao && inicial === ""); }, [inicial, a.tem_correcao, falhou]);
@@ -105,7 +106,7 @@ function Linha({ v, falha, ativa, aoAtivar, julgar }: { v: Variavel; falha?: Fal
         </p>
       )}
       {v.avaliacao?.derivada && <p className="mt-1 text-sm text-suave">Aproveitado da revisão anterior.</p>}
-      {(r === "incorreto" || r === "parcial") && <Correcao v={v} falhou={falha?.valor_corrigido !== undefined} julgar={julgar} />}
+      {(r === "incorreto" || r === "parcial") && <Correcao v={v} falha={falha} julgar={julgar} />}
       {falha && <p role="alert" className="mt-1.5 text-sm font-medium text-perigo">Não foi gravado. {falha.mensagem}</p>}
     </li>
   );
@@ -118,7 +119,7 @@ export function Revisao() {
   const chave = useMemo(() => ["revisao", documento], [documento]);
   const consulta = useQuery({ queryKey: chave, queryFn: () => api<Dados>(`/documentos/${documento}/revisao`), staleTime: 0 });
   const { data } = consulta;
-  const [falhas, setFalhas] = useState<Falha[]>([]);
+  const falhas = useFalhas();
   const docs = useDocumentos(tema);
   const [indice, setIndice] = useState(0);
   const [pagina, setPagina] = useState(1);
@@ -149,12 +150,12 @@ export function Revisao() {
 
   const gravar = useMutation({
     // tudo vai nas variáveis: quando a resposta chega, a tela pode já estar em outro documento
-    mutationFn: (x: { documento: string; extracao: number; j: Julgar }) => api(`/extracoes/${x.extracao}/avaliacoes`, { metodo: "PUT", corpo: [x.j] }),
+    mutationFn: (x: { tema: string; documento: string; extracao: number; j: Julgar }) => api(`/extracoes/${x.extracao}/avaliacoes`, { metodo: "PUT", corpo: [x.j] }),
     mutationKey: ["avaliar"],
     scope: { id: "avaliar" }, // uma por vez, na ordem em que a pessoa clicou
     onMutate: async ({ documento, j }) => {
       const chave = ["revisao", documento];
-      setFalhas((f) => f.filter((x) => x.documento !== documento || x.caminho !== j.caminho));
+      limparFalha(documento, j.caminho);
       // uma releitura pedida antes deste clique traria a tela de volta ao que era
       await qc.cancelQueries({ queryKey: chave });
       const antes = qc.getQueryData<Dados>(chave)?.variaveis.find((v) => v.caminho === j.caminho)?.avaliacao;
@@ -165,8 +166,8 @@ export function Revisao() {
       }) });
       return { antes };
     },
-    onError: (e, { documento, j }, c) => {
-      setFalhas((f) => [...f, { ...j, documento, mensagem: e.message }]);
+    onError: (e, { tema, documento, j }, c) => {
+      anotarFalha({ tema, documento, caminho: j.caminho, mensagem: e.message, digitado: j.valor_corrigido });
       qc.setQueryData<Dados>(["revisao", documento], (d) => d && { ...d, variaveis: d.variaveis.map((v) => (v.caminho === j.caminho ? { ...v, avaliacao: c?.antes ?? null } : v)) });
     },
     onSettled: (_d, _e, { documento }) => {
@@ -176,7 +177,7 @@ export function Revisao() {
     },
   });
   const enviar = gravar.mutate;
-  const julgar = useCallback((j: Julgar) => enviar({ documento: documento!, extracao: extracao!, j }), [enviar, documento, extracao]);
+  const julgar = useCallback((j: Julgar) => enviar({ tema: tema!, documento: documento!, extracao: extracao!, j }), [enviar, tema, documento, extracao]);
   const aprovar = useMutation({
     mutationFn: () => api(`/extracoes/${extracao}/aprovar-restantes`, { metodo: "POST" }),
     scope: { id: "avaliar" },
@@ -208,7 +209,6 @@ export function Revisao() {
 
   if (impede(consulta)) return <Erro erro={consulta.error} />;
   if (!data) return <Carregando />;
-  const deOutro = falhas.find((f) => f.documento !== documento);
   const { extracao: x } = data;
   const feitas = variaveis.filter((v) => v.avaliacao).length;
   const cortado = x.caracteres_usados < x.caracteres_totais;
@@ -230,7 +230,6 @@ export function Revisao() {
       </header>
       {cortado && <Aviso tom="aviso" titulo="O modelo não leu o documento inteiro">Entraram {numero(x.caracteres_usados)} de {numero(x.caracteres_totais)} caracteres. O fim, onde costumam estar as decisões, ficou de fora. Use um modelo com janela maior.</Aviso>}
       <Erro erro={aprovar.error} />
-      {deOutro && <Aviso tom="erro">Uma avaliação de outro documento não foi gravada. <Link className="underline" to={`/temas/${tema}/revisao/${deOutro.documento}`}>Voltar a ele</Link></Aviso>}
       <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <div className="h-[70vh] min-h-0 xl:h-auto"><PaginaDoPdf documento={documento!} paginas={data.documento.paginas} pagina={pagina} trecho={trecho} aoMudar={(n) => { setPagina(n); }} /></div>
         <section aria-label="Variáveis" className="cartao flex min-h-0 flex-col overflow-hidden">

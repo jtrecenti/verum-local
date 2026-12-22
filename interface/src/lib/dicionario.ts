@@ -31,7 +31,7 @@ export const novoCampo = (tipo: Tipo = "texto"): Campo => ({
 });
 
 const tipoDe = (e: Esquema) => (Array.isArray(e.type) ? e.type.find((t) => t !== "null") : e.type) ?? "string";
-const opcoes = (e?: (string | null)[]) => (e ?? []).filter((x): x is string => !!x).map(String);
+const opcoes = (e?: (string | null)[]) => (e ?? []).filter((x) => x !== null && x !== "").map(String);
 
 function ler(c: Esquema): Pick<Campo, "tipo" | "categorias" | "filhos"> {
   const nada = { categorias: [], filhos: [] };
@@ -67,7 +67,7 @@ const explicacao = (nome: string): Esquema => ({
 /** As categorias da tela são texto; se vieram como número ou com null no esquema, voltam assim. */
 function comCategorias(campo: Campo, antes: Esquema = {}): Esquema {
   const daTela = campo.categorias.map((x) => x.trim()).filter(Boolean);
-  if (antes.enum && String(opcoes(antes.enum)) === String(daTela)) return antes;
+  if (antes.enum && JSON.stringify(opcoes(antes.enum)) === JSON.stringify(daTela)) return antes;
   const antigas = (antes.enum ?? []) as unknown[];
   const novas = daTela.map((x) => antigas.find((v) => v !== null && String(v) === x) ?? x);
   const deTexto = novas.some((v) => typeof v === "string");
@@ -103,8 +103,9 @@ export function paraEsquema(campos: Campo[], raiz: Esquema = {}): Esquema {
   const properties: Record<string, Esquema> = {};
   for (const c of campos) {
     properties[c.nome] = umCampo(c);
-    if (c.origem && c.tipo !== "bloco" && c.tipo !== "lista") {
-      const { nome, explicacao: antes } = c.original ?? {};
+    const { nome, explicacao: antes } = c.original ?? {};
+    // a tela só oferece a origem nas variáveis, mas não apaga a de um bloco vindo de fora
+    if (c.origem && (antes || (c.tipo !== "bloco" && c.tipo !== "lista"))) {
       // o texto padrão cita o nome da variável; o escrito por alguém fica como está
       const padrao = antes?.description === explicacao(nome ?? "").description;
       properties[c.nome + SUFIXO] = antes ? (padrao ? { ...antes, description: explicacao(c.nome).description } : antes) : explicacao(c.nome);
