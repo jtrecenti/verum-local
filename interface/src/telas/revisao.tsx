@@ -2,15 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, HelpCircle, Minus, Quote, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
-import { api, impede, type ListaDeDocumentos, type Resultado, type Revisao as Dados, type Variavel } from "@/lib/api";
+import { api, impede, type Resultado, type Revisao as Dados, type Situacao, type Variavel } from "@/lib/api";
 import { anotarFalha, type Falha, limparFalha, useFalhas } from "@/lib/falhas";
 import { dataHora, numero, rotulo, rotuloDoGrupo, usd, valorEmTexto } from "@/lib/formato";
 import { Aviso, Barra, Botao, Cabecalho, Carregando, Dialogo, Erro, Vazio } from "@/partes/basicos";
 import { PaginaDoPdf } from "@/partes/pagina-do-pdf";
 
 const useDocumentos = (tema?: string) => useQuery({
-  queryKey: ["documentos", tema, "para-revisar"],
-  queryFn: () => api<ListaDeDocumentos>(`/documentos?tema_id=${tema}&por_pagina=1000`),
+  queryKey: ["documentos", tema, "extraidos"],
+  queryFn: () => api<{ id: string; situacao: Situacao }[]>(`/temas/${tema}/revisao`),
 });
 
 /** O menu Revisão leva ao primeiro documento que ainda falta. */
@@ -21,8 +21,7 @@ export function EscolherRevisao() {
   if (impede(docs)) return <Erro erro={docs.error} />;
   // espera a lista nova: a guardada pode apontar para um documento que já saiu
   if (!data || docs.isFetching) return <Carregando />;
-  const extraidos = data.itens.filter((d) => d.extracao);
-  const proximo = extraidos.find((d) => d.situacao === "em_revisao") ?? extraidos.find((d) => d.situacao === "extraido") ?? extraidos[0];
+  const proximo = data.find((d) => d.situacao === "em_revisao") ?? data.find((d) => d.situacao === "extraido") ?? data[0];
   if (proximo) return <Navigate to={`/temas/${tema}/revisao/${proximo.id}`} replace />;
   return <><Cabecalho titulo="Revisão" /><Vazio titulo="Nada para revisar ainda"><p>Primeiro extraia os dados de algum documento.</p><Link className="text-azul-700 underline" to={`/temas/${tema}/documentos`}>Ir para Documentos</Link></Vazio></>;
 }
@@ -184,7 +183,7 @@ export function Revisao() {
     onSuccess: () => { setAprovando(false); void qc.invalidateQueries(); },
   });
 
-  const extraidos = docs.data?.itens.filter((d) => d.extracao) ?? [];
+  const extraidos = docs.data ?? [];
   const posicao = extraidos.findIndex((d) => d.id === documento);
   const vizinho = (passo: number) => extraidos[posicao + passo];
 

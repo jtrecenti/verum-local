@@ -14,7 +14,7 @@ from test_fluxo import _docs, com_falso  # noqa: F401  (é uma fixture)
 
 from verum import armazenamento, banco, copias, extrair, provedores
 from verum.config import config
-from verum.modelos import Extracao, Gasto
+from verum.modelos import Documento, Extracao, Gasto
 from verum.nucleo.numeros import ler_numero
 
 BOA = {"a": {"x": "ok"}, "b": {"n": 1}}
@@ -205,3 +205,18 @@ def test_escala_vale_tambem_nas_regras(com_exemplos):
     r = api.post(f"/api/temas/{tema}/regras/testar", json={
         "codigo": "def verificar(doc):\n    return str(numero('R$ 1,5 mil'))"}).json()
     assert json.dumps(r["achados"]).count('"1500"') == 5, r
+
+
+def test_a_revisao_enxerga_todos_os_documentos(com_exemplos):
+    """A lista de documentos vem em páginas de até mil; andar na revisão não pode parar aí."""
+    api, tema = com_exemplos
+    base = next(d for d in _docs(api, tema)["itens"])
+    with banco.escrever() as s:
+        original = s.get(Extracao, base["extracao"]["id"])
+        for i in range(1100):
+            s.add(Documento(id=f"{i:012x}", tema_id=tema, nome=f"a{i:04d}.pdf", sha256=f"{i:064x}",
+                            tamanho=1, paginas=1, situacao_texto="pronto"))
+            s.add(Extracao(documento_id=f"{i:012x}", dicionario_id=original.dicionario_id, provedor="demo",
+                           modelo="demonstracao", saida=original.saida, total_variaveis=21))
+    ordem = api.get(f"/api/temas/{tema}/revisao").json()
+    assert len(ordem) == 1105 and ordem[0]["situacao"] == "extraido"
