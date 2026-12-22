@@ -200,6 +200,17 @@ def ver_fila() -> dict:
 # --------------------------------------------------------------------------- #
 # Revisão
 # --------------------------------------------------------------------------- #
+@rotas.get("/temas/{id_}/revisao")
+def a_revisar(id_: int) -> list[dict]:
+    """Todos os documentos extraídos do tema, na ordem da lista. É por aqui que se anda na revisão."""
+    with banco.ler() as s:
+        buscar(s, Tema, id_, "Tema")
+        docs = list(s.scalars(
+            select(Documento).where(Documento.tema_id == id_).order_by(Documento.nome, Documento.criado_em)))
+        extras = situacoes(s, docs)
+        return [{"id": d.id, "situacao": extras[d.id]["situacao"]} for d in docs if extras[d.id]["extracao"]]
+
+
 @rotas.get("/documentos/{id_}/revisao")
 def ver_revisao(id_: str, extracao_id: int | None = None) -> dict:
     """As variáveis do documento, com valor, origem, instrução e avaliação."""
