@@ -30,17 +30,32 @@ class Resultado:
     segundos: float = 0
 
 
+@dataclass
+class Parcial:
+    """O que uma tentativa interrompida já leu, para a próxima não pagar de novo."""
+
+    resultado: Resultado = field(default_factory=Resultado)
+    lidos: dict[tuple[str, ...], dict[str, Any]] = field(default_factory=dict)
+
+
 def extrair(
     dicionario: dict, texto: str, *, provedor: str, modelo: str, esforco: str = "low",
     precos: dict | None = None, janelas: dict | None = None,
     ao_pagar: Callable[[int, int], None] = lambda entrada, saida: None,
+    parcial: Parcial | None = None,
 ) -> Resultado:
     """``ao_pagar`` recebe os tokens de cada resposta cobrada, inclusive a que não serviu."""
     inicio = time.monotonic()
-    r = Resultado(caracteres_totais=len(texto), caracteres_usados=len(texto))
+    parcial = parcial or Parcial()
+    r = parcial.resultado
+    r.caracteres_totais = len(texto)
+    r.caracteres_usados = min(r.caracteres_usados or len(texto), len(texto))
     janela = catalogo.janela(provedor, modelo, janelas)
 
     def ler(parte: dict, *, livre: bool = False) -> dict:
+        quais = tuple(parte.get("properties") or ())
+        if quais in parcial.lidos:
+            return parcial.lidos[quais]
         reserva = RESERVA + int(esquema.tamanho(esquema.para_transporte(parte)) / CARACTERES_POR_TOKEN)
         corte = cortar(texto, janela=janela, reserva=reserva)
         r.caracteres_usados = min(r.caracteres_usados, corte.usados)
@@ -78,6 +93,7 @@ def extrair(
         r.custo_usd = None if preco is None or r.custo_usd is None else r.custo_usd + preco
         dados, avisos = esquema.normalizar(parte, resposta.dados)
         r.avisos += avisos
+        parcial.lidos[quais] = dados
         return dados
 
     juntos: dict[str, Any] = {}

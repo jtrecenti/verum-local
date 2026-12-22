@@ -140,6 +140,12 @@ class BancoInacessivel(RuntimeError):
     """Não deu para abrir o banco, o que não diz nada sobre ele estar bom ou ruim."""
 
 
+def corrompido(e: sqlite3.Error) -> bool:
+    """Arquivo estragado mesmo, e não disco cheio ou arquivo em uso, que passam."""
+    codigo = (getattr(e, "sqlite_errorcode", None) or 0) & 0xFF
+    return codigo in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
 def integro(arquivo: Path) -> str:
     """Vazio se o arquivo é um banco são; senão, o problema.
 
@@ -154,8 +160,7 @@ def integro(arquivo: Path) -> str:
         finally:
             con.close()
     except sqlite3.DatabaseError as e:
-        codigo = (getattr(e, "sqlite_errorcode", None) or 0) & 0xFF
-        if codigo in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+        if corrompido(e):
             return str(e)
         raise BancoInacessivel(
             f"Não consegui abrir {arquivo.name} ({e}). Outro programa pode estar usando o arquivo, ou "
@@ -184,6 +189,10 @@ def copiar(origem: Path, destino: Path) -> None:
     para = sqlite3.connect(parcial)
     try:
         de.backup(para)
+    except BaseException:
+        para.close()
+        parcial.unlink(missing_ok=True)  # num disco cheio, o resto da cópia só piora
+        raise
     finally:
         para.close()
         de.close()

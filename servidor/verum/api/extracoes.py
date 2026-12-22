@@ -14,7 +14,7 @@ from verum.api.comum import Corpo, buscar, iso
 from verum.api.documentos import situacoes
 from verum.api.temas import dicionario_ativo
 from verum.extrair import estimar_tokens
-from verum.fila import ABERTAS, fila, interromper
+from verum.fila import ABERTAS, fila, interromper, ultima_extracao
 from verum.modelos import Avaliacao, Dicionario, Documento, Extracao, Lote, Tarefa, Tema, agora
 from verum.nucleo import esquema as esq
 from verum.nucleo.corte import CARACTERES_POR_TOKEN
@@ -244,11 +244,19 @@ def _tipado(linha: dict, valor: Any) -> Any:
     return dados["x"]
 
 
+def _a_ultima(s: Session, id_: int) -> Extracao:
+    """Avaliar uma extração que já foi substituída seria trabalho que ninguém mais vê."""
+    e = buscar(s, Extracao, id_, "Extração")
+    if ultima_extracao(s, e.documento_id).id != id_:
+        raise HTTPException(409, "O documento foi extraído de novo. Confira o valor novo e avalie outra vez.")
+    return e
+
+
 @rotas.put("/extracoes/{id_}/avaliacoes")
 def avaliar(id_: int, itens: list[Julgamento]) -> dict:
     """Grava uma ou várias avaliações. Repetir a mesma chamada não muda nada."""
     with banco.escrever() as s:
-        e = buscar(s, Extracao, id_, "Extração")
+        e = _a_ultima(s, id_)
         linhas = {x["caminho"]: x for x in achatar(e.dicionario.esquema, e.saida)}
         for i in itens:
             linha = linhas.get(i.caminho)
@@ -272,7 +280,7 @@ def avaliar(id_: int, itens: list[Julgamento]) -> dict:
 def aprovar(id_: int) -> dict:
     """Marca como correto tudo que ainda não foi avaliado."""
     with banco.escrever() as s:
-        e = buscar(s, Extracao, id_, "Extração")
+        e = _a_ultima(s, id_)
         ja = {a.caminho for a in e.avaliacoes}
         faltam = [x for x in achatar(e.dicionario.esquema, e.saida) if x["caminho"] not in ja]
         s.add_all(

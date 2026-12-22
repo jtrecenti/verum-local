@@ -22,7 +22,13 @@ def ler_numero(x):
     if len(achados) != 1:
         return None
     n = achados[0].group()
-    negativo = re.search(r"(^|[\s(])[-−]\s*(R\$\s*)?$", texto[: achados[0].start()])
+    # o traço só é sinal colado no número ou abrindo o texto; em "Idade - 34" é pontuação
+    negativo = re.search(r"(^\s*[-−]\s*|[\s(][-−])(R\$\s*)?$", texto[: achados[0].start()])
+    vezes = 1
+    if escala := re.match(r"\s*(mil|milh(?:ão|ao|ões|oes)|mi|bilh(?:ão|ao|ões|oes)|bi)\b",
+                          texto[achados[0].end():], re.IGNORECASE):
+        nome = escala[1].lower()
+        vezes = 10**3 if nome == "mil" else 10**6 if nome.startswith("mi") else 10**9
     pontos, virgulas = n.count("."), n.count(",")
     if pontos and virgulas:  # o último separador é o decimal: 1.234,56 ou 1,234.56
         decimal = "," if n.rfind(",") > n.rfind(".") else "."
@@ -42,4 +48,7 @@ def ler_numero(x):
     if not limpo.isdigit():
         return None
     valor = float(f"{limpo}.{resto}") if resto.strip("0") else int(limpo)
+    if vezes > 1:
+        valor = round(valor * vezes, 2)
+        valor = int(valor) if valor == int(valor) else valor
     return -valor if negativo else valor
