@@ -238,6 +238,9 @@ def exportar(
                 "custo_usd": e.custo_usd, "extraido_em": e.criado_em, "saida": corrigida(e),
             })
         nome, esquema = tema.nome, d.esquema
+        extraidos = select(func.count(func.distinct(Extracao.documento_id))).join(Documento).where(
+            Documento.tema_id == id_)
+        de_outra_versao = s.scalar(extraidos) - s.scalar(extraidos.where(Extracao.dicionario_id == d.id))
     if not registros:
         raise HTTPException(409, "Não há extrações desta versão do dicionário para exportar.")
     fazer, tipo, ext = {
@@ -248,4 +251,5 @@ def exportar(
     limpo = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
     limpo = re.sub(r"[^A-Za-z0-9]+", "-", limpo).strip("-").lower() or "tema"
     return Response(fazer(esquema, registros), media_type=tipo, headers={
-        "Content-Disposition": f'attachment; filename="verum-{limpo}-{date.today()}.{ext}"'})
+        "Content-Disposition": f'attachment; filename="verum-{limpo}-{date.today()}.{ext}"',
+        "X-Verum-Documentos": str(len(registros)), "X-Verum-De-Outra-Versao": str(de_outra_versao)})

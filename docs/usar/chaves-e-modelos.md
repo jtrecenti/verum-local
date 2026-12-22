@@ -46,9 +46,9 @@ Preços em dólares por milhão de tokens, conferidos em **22/12/2026** nas pág
 
 | Modelo | Entrada | Saída | Observação |
 |---|---:|---:|---|
-| GPT-6 Luna | 0,10 | 0,50 | Dobra a entrada acima de 272 mil tokens |
-| GPT-6.1 Terra | 1,00 | 5,00 | Dobra a entrada acima de 272 mil tokens |
-| GPT-6.2 Sol | 2,00 | 10,00 | Dobra a entrada acima de 272 mil tokens |
+| GPT-6 Luna | 0,10 | 0,50 | Acima de 272 mil tokens, o dobro na entrada e 50% a mais na saída |
+| GPT-6.1 Terra | 1,00 | 5,00 | Acima de 272 mil tokens, o dobro na entrada e 50% a mais na saída |
+| GPT-6.2 Sol | 2,00 | 10,00 | Acima de 272 mil tokens, o dobro na entrada e 50% a mais na saída |
 | Claude Haiku 5.5 | 0,10 | 0,50 | Cinco vezes mais acima de 100 mil tokens |
 | Claude Sonnet 5.6 | 2,00 | 10,00 | |
 | Claude Opus 5.6 | 4,00 | 20,00 | |

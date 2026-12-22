@@ -111,13 +111,12 @@ def gravar(destino: Path, conteudo: bytes, modo: int = 0o644) -> None:
 def nome_seguro(nome: str) -> str:
     """O nome original, sem o que Windows, Mac ou Linux recusariam."""
     nome = unicodedata.normalize("NFC", nome).replace("\\", "/").rsplit("/", 1)[-1]
-    nome = re.sub(r'[\x00-\x1f\x7f<>:"|?*]', "_", nome).strip(" .") or "documento.pdf"
-    tronco, ponto, ext = nome.rpartition(".")
-    if not ponto:
-        tronco, ext = nome, "pdf"
-    while len(f"{tronco}.{ext}".encode()) > 200:
-        tronco = tronco[:-1]
-    return f"{tronco}.{ext}"
+    nome = re.sub(r'[\x00-\x1f\x7f<>:"|?*]', "_", nome).strip(" .")
+    # sempre .pdf no fim: em "0001234-56.2020.8.26.0100" o que vem depois do ponto não é extensão
+    final = nome[-4:] if nome.lower().endswith(".pdf") else ".pdf"
+    tronco = nome.removesuffix(final).strip(" .") or "documento"
+    tronco = tronco.encode(errors="ignore")[:196].decode(errors="ignore").strip(" .")
+    return f"{tronco}{final}"
 
 
 def exigir_espaco(necessario: int) -> None:

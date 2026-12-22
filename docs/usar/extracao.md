@@ -65,4 +65,5 @@ Quando algo dá errado, o que acontece depende do motivo:
 | Dicionário complexo demais para o provedor | Divide o dicionário e lê o documento mais de uma vez. Se parar no meio, retoma sem pagar de novo pelas partes prontas |
 | Resposta fora do formato | Tenta mais uma vez e marca o documento com erro. As duas são cobradas |
 | O texto lido sumiu da pasta | Lê o PDF de novo antes de extrair |
+| Uma página do PDF está danificada | Lê as outras e avisa o modelo de que falta aquela |
 | Erro só naquele documento | Marca o documento e segue |

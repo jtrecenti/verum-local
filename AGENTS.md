@@ -49,7 +49,7 @@ v extrair --tema ID --esperar --json
 v exportar --tema ID --formato xlsx --saida - > dados.xlsx
 ```
 
-Todo comando aceita `--json`. O código de saída é `0` quando deu certo, `1` quando deu errado, com `{"erro": "..."}` na saída de erro, e `2` quando o comando foi escrito errado. `v --help` lista tudo.
+Todo comando aceita `--json`. O código de saída é `0` quando deu certo, `1` quando algo deu errado, mesmo em parte, com `{"erro": "..."}` na saída de erro, e `2` quando o comando foi escrito errado. `v --help` lista tudo.
 
 ### Quando der errado
 
