@@ -8,7 +8,7 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, ler_json
+from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
 
 
 def _cliente(c: Credencial):
@@ -32,26 +32,27 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
         messages=[{"role": "system", "content": sistema}, {"role": "user", "content": p.mensagem}],
         **extra,
     )
-    if not r.choices:
-        raise ErroDoProvedor("resposta", "O servidor devolveu uma resposta vazia.")
-    if r.choices[0].finish_reason == "length":
-        raise ErroDoProvedor(
-            "grande", "O modelo parou no meio da resposta. Aumente a janela de contexto do servidor."
+    with cobrados(r.usage and r.usage.prompt_tokens, r.usage and r.usage.completion_tokens):
+        if not r.choices:
+            raise ErroDoProvedor("resposta", "O servidor devolveu uma resposta vazia.")
+        if r.choices[0].finish_reason == "length":
+            raise ErroDoProvedor(
+                "grande", "O modelo parou no meio da resposta. Aumente a janela de contexto do servidor."
+            )
+        entrada = r.usage.prompt_tokens if r.usage else 0
+        avisos = []
+        # O Ollama corta em silêncio o que passa da janela (4 mil tokens de fábrica). Nenhum
+        # idioma chega a 9 caracteres por token, então isto só pode ser corte.
+        enviados = len(sistema) + len(p.mensagem)
+        if entrada and enviados / entrada > 9:
+            avisos.append(
+                f"O servidor leu só {entrada:,} tokens: o documento foi cortado. "
+                "Aumente a janela de contexto (no Ollama, OLLAMA_CONTEXT_LENGTH)."
+            )
+        return Resposta(
+            ler_json(r.choices[0].message.content or ""), entrada,
+            r.usage.completion_tokens if r.usage else 0, avisos,
         )
-    entrada = r.usage.prompt_tokens if r.usage else 0
-    avisos = []
-    # O Ollama corta em silêncio o que passa da janela (4 mil tokens de fábrica). Nenhum
-    # idioma chega a 9 caracteres por token, então isto só pode ser corte.
-    enviados = len(sistema) + len(p.mensagem)
-    if entrada and enviados / entrada > 9:
-        avisos.append(
-            f"O servidor leu só {entrada:,} tokens: o documento foi cortado. "
-            "Aumente a janela de contexto (no Ollama, OLLAMA_CONTEXT_LENGTH)."
-        )
-    return Resposta(
-        ler_json(r.choices[0].message.content or ""), entrada,
-        r.usage.completion_tokens if r.usage else 0, avisos,
-    )
 
 
 def listar(c: Credencial) -> list[str]:

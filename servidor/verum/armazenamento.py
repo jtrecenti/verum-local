@@ -82,7 +82,7 @@ def preparar() -> None:
     esvaziar_lixeira()
 
 
-def _sincronizar_pasta(p: Path) -> None:
+def sincronizar_pasta(p: Path) -> None:
     try:
         fd = os.open(p, os.O_RDONLY)
         try:
@@ -102,7 +102,7 @@ def gravar(destino: Path, conteudo: bytes, modo: int = 0o644) -> None:
         f.flush()
         os.fsync(f.fileno())
     parcial.replace(destino)
-    _sincronizar_pasta(destino.parent)
+    sincronizar_pasta(destino.parent)
 
 
 def nome_seguro(nome: str) -> str:
@@ -161,10 +161,10 @@ def pasta_do_documento(id_: str) -> Path:
 
 def instalar(parcial: Path, id_: str, nome: str) -> Path:
     destino = pasta_do_documento(id_)
-    destino.mkdir(parents=True)
+    destino.mkdir(parents=True, exist_ok=True)
     final = destino / nome_seguro(nome)
     parcial.replace(final)
-    _sincronizar_pasta(destino)
+    sincronizar_pasta(destino)
     return final
 
 
@@ -211,6 +211,11 @@ def recuperar_da_lixeira(ids: Iterable[str]) -> list[str]:
             origem.replace(destino)
             voltaram.append(id_)
     return voltaram
+
+
+def nome_da_entrada(p: Path) -> str:
+    """``proc1/sentenca.pdf`` vira ``proc1 - sentenca.pdf``: sem a pasta, seriam iguais."""
+    return " - ".join(p.relative_to(pasta("entrada")).parts)
 
 
 def pdfs_na_entrada() -> list[Path]:

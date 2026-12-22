@@ -3,7 +3,7 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, ler_json
+from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
 
 SAIDA_MAXIMA = 64_000
 
@@ -34,16 +34,17 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
         **extra,
     ) as fluxo:
         r = fluxo.get_final_message()
-    if r.stop_reason == "refusal":
-        raise ErroDoProvedor("recusa", "O modelo se recusou a ler este documento.")
-    if r.stop_reason == "max_tokens":
-        raise ErroDoProvedor("grande", "A resposta passou do tamanho máximo do modelo.")
-    if r.stop_reason == "model_context_window_exceeded":
-        raise ErroDoProvedor("grande", "O documento não coube na janela do modelo.")
-    texto = "".join(b.text for b in r.content if b.type == "text")
     u = r.usage
     entrada = u.input_tokens + (u.cache_read_input_tokens or 0) + (u.cache_creation_input_tokens or 0)
-    return Resposta(ler_json(texto), entrada, u.output_tokens)
+    with cobrados(entrada, u.output_tokens):
+        if r.stop_reason == "refusal":
+            raise ErroDoProvedor("recusa", "O modelo se recusou a ler este documento.")
+        if r.stop_reason == "max_tokens":
+            raise ErroDoProvedor("grande", "A resposta passou do tamanho máximo do modelo.")
+        if r.stop_reason == "model_context_window_exceeded":
+            raise ErroDoProvedor("grande", "O documento não coube na janela do modelo.")
+        texto = "".join(b.text for b in r.content if b.type == "text")
+        return Resposta(ler_json(texto), entrada, u.output_tokens)
 
 
 def listar(c: Credencial) -> list[str]:

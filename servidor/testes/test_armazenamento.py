@@ -194,7 +194,7 @@ def test_entrada(api):
     (entrada / "sub" / "b.PDF").write_bytes((EXEMPLOS / "processo-ficticio-02.pdf").read_bytes())
     (entrada / "falso.pdf").write_bytes(b"oi")
     r = {x["nome"]: x["resultado"] for x in api.post("/api/entrada/importar", json={"tema_id": tema}).json()}
-    assert r == {"a.pdf": "incluido", "b.PDF": "incluido", "falso.pdf": "recusado"}
+    assert r == {"a.pdf": "incluido", "sub - b.PDF": "incluido", "falso.pdf": "recusado"}
     assert [p.name for p in armazenamento.pdfs_na_entrada()] == ["falso.pdf"]
 
 

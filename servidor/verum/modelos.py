@@ -196,6 +196,22 @@ class Regra(Base):
     criado_em: Mapped[datetime] = mapped_column(default=agora)
 
 
+class Gasto(Base):
+    """Uma resposta paga. Sem ligação com as outras tabelas: excluir não devolve dinheiro."""
+
+    __tablename__ = "gastos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    criado_em: Mapped[datetime] = mapped_column(default=agora, index=True)
+    provedor: Mapped[str] = mapped_column(String(20))
+    modelo: Mapped[str] = mapped_column(String(120))
+    uso: Mapped[str] = mapped_column(String(20))
+    """extracao, dicionario ou regra"""
+    tokens_entrada: Mapped[int]
+    tokens_saida: Mapped[int]
+    custo_usd: Mapped[float | None]
+
+
 class Preferencia(Base):
     __tablename__ = "preferencias"
     nome: Mapped[str] = mapped_column(String(60), primary_key=True)

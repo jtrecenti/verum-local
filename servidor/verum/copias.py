@@ -15,9 +15,10 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import threading
 import zipfile
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
@@ -33,6 +34,15 @@ _ARQUIVO_DE_DOCUMENTO = re.compile(r"^documentos/[0-9a-f]{12}/[^/]+$")
 
 class CopiaInvalida(ValueError):
     pass
+
+
+class BancoComDefeito(RuntimeError):
+    pass
+
+
+_uma_por_vez = threading.Lock()
+problema = ""
+"""Defeito que a cópia automática achou no banco em uso. A tela mostra."""
 
 
 def _marca() -> str:
@@ -54,9 +64,31 @@ def listar() -> list[dict]:
     return sorted(saida, key=lambda c: c["nome"], reverse=True)
 
 
-def fazer(motivo: str = "diaria") -> Path:
+def fazer(motivo: str = "diaria", *, conferir: bool = True) -> Path:
+    # a cópia do dia e a pedida pela pessoa podem coincidir; uma de cada vez
+    with _uma_por_vez:
+        return _fazer(motivo, conferir)
+
+
+def _fazer(motivo: str, conferir: bool) -> Path:
+    global problema
     destino = armazenamento.pasta("copias") / f"verum-{_marca()}-{motivo}.db"
-    banco.copiar(banco.caminho(), destino)
+    nova = destino.with_name(".conferindo.db")
+    try:
+        banco.copiar(banco.caminho(), nova)
+        defeito = banco.integro(nova) if conferir else ""
+    except sqlite3.DatabaseError as e:
+        defeito = str(e)
+    if defeito:
+        # sair antes de reciclar: cópias de um banco ruim empurrariam as boas para fora
+        nova.unlink(missing_ok=True)
+        problema = (
+            f"O banco de dados está com defeito ({defeito[:100]}). As cópias boas foram mantidas. "
+            "Reinicie o Verum: ao ligar, ele volta à última cópia boa."
+        )
+        raise BancoComDefeito(problema)
+    problema = ""
+    nova.replace(destino)
     # só as diárias são recicladas: a de antes de uma atualização ou restauração é a
     # que se procura semanas depois
     diarias = [c["nome"] for c in listar() if c["motivo"] == "diaria"]
@@ -106,7 +138,11 @@ def socorrer_banco() -> str | None:
         diario.replace(ruim.with_name(f"{ruim.name}-journal"))
     for c in listar():
         copia = caminho_da_copia(c["nome"])
-        if not banco.integro(copia):
+        try:
+            boa = not banco.integro(copia)
+        except banco.BancoInacessivel:
+            boa = False
+        if boa:
             banco.copiar(copia, atual)
             return (
                 f"O banco de dados estava corrompido e foi trocado pela cópia de "
@@ -247,30 +283,94 @@ def restaurar_completa(arquivo: BinaryIO) -> dict:
         novo = trabalho / banco.NOME
         _conferir_banco(novo)
         banco.migrar(novo)
+        _preparar_para_voltar(novo)
         (trabalho / "documentos").mkdir(exist_ok=True)
         guarda = armazenamento.pasta("copias") / f"antes-de-restaurar-{_marca()}"
         with banco.portao.fechar():
             banco.esquecer_engine()
             guarda.mkdir()
-            trocas = [
-                (banco.caminho(), guarda / banco.NOME, novo),
-                (armazenamento.pasta("documentos"), guarda / "documentos", trabalho / "documentos"),
-            ]
-            feitas: list[tuple[Path, Path]] = []
+            # São quatro trocas de nome, e a luz pode cair entre duas. O bilhete diz a
+            # quem ligar depois que a troca não terminou; apagá-lo é o que a confirma.
+            armazenamento.gravar(_bilhete(), json.dumps({"guarda": guarda.name}).encode())
             try:
-                for atual, velho, nova in trocas:
+                for atual, velho in _lugares(guarda):
                     atual.replace(velho)
-                    feitas.append((velho, atual))
-                    nova.replace(atual)
+                    (trabalho / atual.name).replace(atual)
+                armazenamento.sincronizar_pasta(guarda)
+                armazenamento.sincronizar_pasta(armazenamento.raiz())
             except OSError:
-                for velho, atual in reversed(feitas):  # volta ao que era
-                    if atual.is_dir():
-                        shutil.rmtree(atual, ignore_errors=True)
-                    velho.replace(atual)
+                desfazer_restauracao()
                 raise
+            _bilhete().unlink()
+            armazenamento.sincronizar_pasta(armazenamento.raiz())
         return {"documentos": manifesto.get("documentos", 0), "guardado_em": f"copias/{guarda.name}"}
     finally:
         shutil.rmtree(trabalho, ignore_errors=True)
+
+
+def _bilhete() -> Path:
+    return armazenamento.raiz() / ".restaurando.json"
+
+
+def _lugares(guarda: Path) -> list[tuple[Path, Path]]:
+    """O que uma restauração troca: (onde fica, onde o antigo é guardado)."""
+    return [
+        (banco.caminho(), guarda / banco.NOME),
+        (armazenamento.pasta("documentos"), guarda / "documentos"),
+    ]
+
+
+def desfazer_restauracao() -> str | None:
+    """Uma restauração parou no meio: volta tudo ao que era. Pode ser repetida."""
+    bilhete = _bilhete()
+    if not bilhete.exists():
+        return None
+    guarda = armazenamento.pasta("copias") / Path(json.loads(bilhete.read_bytes())["guarda"]).name
+    for atual, velho in _lugares(guarda):
+        if not velho.exists():
+            continue  # este ainda não tinha saído do lugar
+        if atual.is_dir():
+            shutil.rmtree(atual)
+        velho.replace(atual)
+    armazenamento.sincronizar_pasta(armazenamento.raiz())
+    bilhete.unlink()
+    if guarda.exists() and not any(guarda.iterdir()):
+        guarda.rmdir()
+    log.warning("uma restauração interrompida foi desfeita")
+    return (
+        "A restauração de uma cópia foi interrompida no meio. Seus dados voltaram a ser os de antes "
+        "dela. Se ainda quiser a cópia, restaure de novo."
+    )
+
+
+def _preparar_para_voltar(novo: Path) -> None:
+    """Acertos no banco que está para entrar no lugar do atual."""
+    con = sqlite3.connect(novo)
+    try:
+        # extração que estava na fila quando a cópia foi feita não recomeça sozinha:
+        # gastaria dinheiro sem ninguém ter clicado
+        aviso = "Interrompida ao restaurar uma cópia. Extraia de novo para continuar."
+        con.execute(
+            "UPDATE lotes SET interrompido = ? WHERE id IN (SELECT lote_id FROM tarefas "
+            "WHERE tipo = 'extracao' AND estado IN ('pendente', 'rodando'))", (aviso,))
+        con.execute(
+            "UPDATE tarefas SET estado = 'cancelada', erro = ?, terminado_em = ? "
+            "WHERE tipo = 'extracao' AND estado IN ('pendente', 'rodando')",
+            (aviso, datetime.now(UTC).replace(tzinfo=None).isoformat(" ")))
+        con.commit()
+        # o que já foi gasto continua gasto, ou voltar uma cópia zeraria o teto
+        con.execute("ATTACH DATABASE ? AS atual", (str(banco.caminho().resolve()),))
+        campos = "criado_em, provedor, modelo, uso, tokens_entrada, tokens_saida, custo_usd"
+        try:
+            con.execute(
+                f"INSERT INTO main.gastos ({campos}) SELECT {campos} FROM atual.gastos "  # noqa: S608
+                "WHERE criado_em NOT IN (SELECT criado_em FROM main.gastos)")
+            con.commit()
+        except sqlite3.DatabaseError as e:  # o atual pode ser justamente o estragado
+            con.rollback()
+            log.warning("não consegui levar os gastos do banco atual: %s", e)
+    finally:
+        con.close()
 
 
 def restaurar_banco(nome: str) -> dict:
@@ -282,7 +382,9 @@ def restaurar_banco(nome: str) -> dict:
     try:
         banco.migrar(novo)
         with banco.portao.fechar():
-            fazer("restauracao")
+            # sem conferir: quem volta a uma cópia pode estar fugindo de um banco ruim
+            fazer("restauracao", conferir=False)
+            _preparar_para_voltar(novo)
             banco.esquecer_engine()
             novo.replace(banco.caminho())
     finally:
@@ -294,5 +396,6 @@ def restaurar_banco(nome: str) -> dict:
 
 
 def limpar_restos() -> None:
+    banco.caminho().with_suffix(".voltando").unlink(missing_ok=True)
     for resto in armazenamento.pasta("copias").glob(".*-*"):
         shutil.rmtree(resto, ignore_errors=True)

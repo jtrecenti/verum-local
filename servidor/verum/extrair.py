@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -32,7 +33,9 @@ class Resultado:
 def extrair(
     dicionario: dict, texto: str, *, provedor: str, modelo: str, esforco: str = "low",
     precos: dict | None = None, janelas: dict | None = None,
+    ao_pagar: Callable[[int, int], None] = lambda entrada, saida: None,
 ) -> Resultado:
+    """``ao_pagar`` recebe os tokens de cada resposta cobrada, inclusive a que não serviu."""
     inicio = time.monotonic()
     r = Resultado(caracteres_totais=len(texto), caracteres_usados=len(texto))
     janela = catalogo.janela(provedor, modelo, janelas)
@@ -49,6 +52,8 @@ def extrair(
         try:
             resposta = _com_esforco_opcional(provedor, pedido)
         except ErroDoProvedor as e:
+            if any(e.tokens):
+                ao_pagar(*e.tokens)
             if e.tipo != "complexidade" or livre:
                 raise
             # o provedor não engoliu o dicionário: primeiro em pedaços, e o pedaço que
@@ -62,6 +67,7 @@ def extrair(
                     junto |= ler({**parte, "properties": {n: parte["properties"][n] for n in nomes}})
                 return junto
             return ler(parte, livre=True)
+        ao_pagar(resposta.tokens_entrada, resposta.tokens_saida)
         r.leituras += 1
         r.tokens_entrada += resposta.tokens_entrada
         r.tokens_saida += resposta.tokens_saida

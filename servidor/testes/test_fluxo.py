@@ -46,8 +46,8 @@ def test_do_pdf_a_planilha(com_exemplos):
 
     x = api.get(f"/api/temas/{tema}/exportar")
     livro = openpyxl.load_workbook(io.BytesIO(x.content))
-    vitimas = {linha[2]: linha for linha in livro["vitimas"].iter_rows(values_only=True)}
-    assert vitimas["Celina Tavares Milão"][4] == 39, "sai o valor corrigido"
+    vitimas = {linha[3]: linha for linha in livro["vitimas"].iter_rows(values_only=True)}
+    assert vitimas["Celina Tavares Milão"][5] == 39, "sai o valor corrigido"
     j = api.get(f"/api/temas/{tema}/exportar", params={"formato": "json", "so_revisados": True}).json()
     assert len(j["documentos"]) == 1
     assert j["documentos"][0]["saida"]["pericia"]["data_laudo_necroscopico"] is None, "corrigir para vazio vale"

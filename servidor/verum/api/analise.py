@@ -13,11 +13,10 @@ from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from verum import assistente, banco, regras
+from verum import assistente, banco, gastos, regras
 from verum.api.comum import Corpo, buscar, iso
 from verum.api.documentos import situacoes
 from verum.api.temas import dicionario_ativo
-from verum.fila import gasto_do_mes
 from verum.modelos import Avaliacao, Dicionario, Documento, Extracao, Regra, Tema
 from verum.nucleo import planilha
 from verum.nucleo.revisao import achatar, aplicar_correcoes
@@ -95,7 +94,7 @@ def painel(id_: int, dicionario_id: int | None = None) -> dict:
         )
         return {
             "documentos": len(docs), "paginas": sum(d.paginas for d in docs), "situacoes": contagem,
-            "custo_usd": custo or 0.0, "gasto_do_mes_usd": gasto_do_mes(s),
+            "custo_usd": custo or 0.0, "gasto_do_mes_usd": gastos.do_mes(s),
             "variaveis": [{"chave": k, **v} for k, v in por_variavel.items()],
             "mapa": mapa[:200], "comparacao": comparacao,
         }
@@ -174,8 +173,13 @@ def gerar_regra(id_: int, c: PedidoDeRegra) -> dict:
     return assistente.propor_regra(c.pedido, d.esquema)
 
 
-def _rodar(s: Session, tema_id: int, lista: list[dict]) -> list[dict]:
-    docs = [{"id": e.documento_id, "nome": e.documento.nome, "dados": corrigida(e)} for e in ultimas(s, tema_id)]
+def _dados(s: Session, tema_id: int) -> list[dict]:
+    return [{"id": e.documento_id, "nome": e.documento.nome, "dados": corrigida(e)} for e in ultimas(s, tema_id)]
+
+
+def _rodar(docs: list[dict], lista: list[dict]) -> list[dict]:
+    """Sempre com o banco já fechado: uma leitura aberta impede qualquer gravação, e
+    regra lenta faria a fila perder extração paga."""
     nomes = {d["id"]: d["nome"] for d in docs}
     resultados = regras.rodar(lista, docs)
     for r in resultados:
@@ -188,7 +192,8 @@ def _rodar(s: Session, tema_id: int, lista: list[dict]) -> list[dict]:
 def testar_regra(id_: int, c: Codigo) -> dict:
     _conferir(c.codigo)
     with banco.ler() as s:
-        return _rodar(s, id_, [{"id": 0, "codigo": c.codigo}])[0]
+        docs = _dados(s, id_)
+    return _rodar(docs, [{"id": 0, "codigo": c.codigo}])[0]
 
 
 @rotas.get("/temas/{id_}/inconsistencias")
@@ -196,10 +201,10 @@ def inconsistencias(id_: int) -> dict:
     """Roda as regras ativas sobre a última extração de cada documento, já corrigida."""
     with banco.ler() as s:
         ativas = list(s.scalars(select(Regra).where(Regra.tema_id == id_, Regra.ativa).order_by(Regra.id)))
-        resultado = {r["regra"]: r for r in _rodar(s, id_, [{"id": r.id, "codigo": r.codigo} for r in ativas])}
-        docs = len(ultimas(s, id_))
+        docs = _dados(s, id_)
+    resultado = {r["regra"]: r for r in _rodar(docs, [{"id": r.id, "codigo": r.codigo} for r in ativas])}
     itens = [_regra(r) | {"achados": resultado[r.id]["achados"], "erro": resultado[r.id]["erro"]} for r in ativas]
-    return {"documentos": docs, "regras": itens, "total": sum(len(i["achados"]) for i in itens)}
+    return {"documentos": len(docs), "regras": itens, "total": sum(len(i["achados"]) for i in itens)}
 
 
 # --------------------------------------------------------------------------- #
@@ -224,7 +229,7 @@ def exportar(
             if so_revisados and not completo:
                 continue
             registros.append({
-                "arquivo": e.documento.nome, "paginas": e.documento.paginas, "modelo": e.modelo,
+                "arquivo": e.documento.nome, "documento": e.documento_id, "paginas": e.documento.paginas, "modelo": e.modelo,
                 "versao_dicionario": d.numero,
                 "situacao_revisao": "completa" if completo else ("parcial" if n else "não revisado"),
                 "variaveis_avaliadas": n, "variaveis_total": e.total_variaveis,

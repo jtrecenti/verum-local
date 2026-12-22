@@ -16,6 +16,7 @@ import json
 import re
 from typing import Any
 
+from verum.nucleo.numeros import ler_numero
 from verum.nucleo.revisao import (
     SUFIXO_DA_EXPLICACAO,
     e_explicacao,
@@ -118,7 +119,7 @@ def para_transporte(esquema: dict, *, nulos: bool = True) -> dict:
         if nulos:
             return {"anyOf": [{"type": tipo}, {"type": "null"}], **extra}
         if tipo in ("number", "integer"):
-            extra["description"] = f"{desc} (só o número, em algarismos)".strip()
+            extra["description"] = f"{desc} (só um número, em algarismos, sem separador de milhar)".strip()
         if tipo == "boolean":
             return {"type": "string", "enum": ["true", "false", ""], **extra}
         return {"type": "string", **extra}
@@ -201,24 +202,6 @@ _VERDADEIROS = {"true", "sim", "verdadeiro", "1", "yes"}
 _FALSOS = {"false", "não", "nao", "falso", "0", "no"}
 
 
-def _numero(valor: Any) -> float | None:
-    if isinstance(valor, bool):
-        return None
-    if isinstance(valor, (int, float)):
-        return float(valor)
-    texto = re.sub(r"[^\d,.\-]", "", str(valor))
-    if not re.search(r"\d", texto):
-        return None
-    if "," in texto:  # 1.234,56
-        texto = texto.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", texto):  # 1.234.567
-        texto = texto.replace(".", "")
-    try:
-        return float(texto)
-    except ValueError:
-        return None
-
-
 def normalizar(esquema: dict, resposta: Any) -> tuple[dict, list[str]]:
     """Encaixa a resposta no dicionário. Devolve ``(saida, avisos)``.
 
@@ -254,11 +237,12 @@ def normalizar(esquema: dict, resposta: Any) -> tuple[dict, list[str]]:
         if v is None or (isinstance(v, str) and not v.strip()):
             return None
         if tipo in ("number", "integer"):
-            n = _numero(v)
-            if n is None:
-                avisos.append(f"{onde}: esperava um número e veio '{v}'.")
+            n = ler_numero(v)
+            if n is None or (tipo == "integer" and not isinstance(n, int)):
+                oque = "número inteiro" if tipo == "integer" else "número"
+                avisos.append(f"{onde}: esperava um {oque} e veio '{v}'.")
                 return None
-            return int(n) if tipo == "integer" or n.is_integer() else n
+            return n
         if tipo == "boolean":
             if isinstance(v, bool):
                 return v
@@ -306,6 +290,23 @@ def variaveis(esquema: dict) -> dict[str, dict]:
     return saida
 
 
+def categorias(campo: dict) -> list:
+    """As opções do campo, seja de escolha única ou múltipla."""
+    itens = campo.get("items")
+    return campo.get("enum") or (itens.get("enum") if isinstance(itens, dict) else None) or []
+
+
+def mesma_pergunta(antes: dict, depois: dict) -> set[str]:
+    """Chaves das variáveis que perguntam a mesma coisa nas duas versões."""
+    def pergunta(c: dict) -> tuple:
+        itens = c.get("items")
+        return (tipo_de(c), tipo_de(itens) if isinstance(itens, dict) else "",
+                [str(o) for o in categorias(c)], str(c.get("description") or "").strip())
+
+    a, d = variaveis(antes), variaveis(depois)
+    return {k for k in a.keys() & d.keys() if pergunta(a[k]) == pergunta(d[k])}
+
+
 def comparar(antes: dict, depois: dict) -> dict[str, list]:
     """O que mudou entre duas versões, variável por variável."""
     a, d = variaveis(antes), variaveis(depois)
@@ -316,7 +317,7 @@ def comparar(antes: dict, depois: dict) -> dict[str, list]:
             for rotulo, x, y in (
                 ("tipo", tipo_de(a[nome]), tipo_de(d[nome])),
                 ("instrução", a[nome].get("description") or "", d[nome].get("description") or ""),
-                ("categorias", a[nome].get("enum") or [], d[nome].get("enum") or []),
+                ("categorias", categorias(a[nome]), categorias(d[nome])),
             )
             if x != y
         ]

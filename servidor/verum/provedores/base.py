@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -29,6 +31,9 @@ TENTA_DE_NOVO = {"limite", "temporario", "resposta"}
 
 
 class ErroDoProvedor(Exception):
+    tokens = (0, 0)
+    """Entrada e saída cobradas mesmo sem resposta que preste."""
+
     def __init__(self, tipo: Tipo, mensagem: str, espera: float | None = None) -> None:
         self.tipo = tipo
         self.mensagem = chaves.esconder(mensagem)
@@ -54,6 +59,16 @@ class Resposta:
     tokens_entrada: int = 0
     tokens_saida: int = 0
     avisos: list[str] = field(default_factory=list)
+
+
+@contextmanager
+def cobrados(entrada: int | None, saida: int | None) -> Iterator[None]:
+    """Daqui em diante a chamada já foi paga: o erro leva junto quanto custou."""
+    try:
+        yield
+    except ErroDoProvedor as e:
+        e.tokens = (entrada or 0, saida or 0)
+        raise
 
 
 def ler_json(texto: str) -> Any:

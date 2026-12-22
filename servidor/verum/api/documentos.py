@@ -106,6 +106,14 @@ def guardar(tema_id: int, nome: str, entrada: BinaryIO) -> dict:
             repetido = s.scalar(
                 select(Documento).where(Documento.tema_id == tema.id, Documento.sha256 == sha)
             )
+            if repetido and armazenamento.pdf(repetido.id) is None:
+                # o documento existe e o PDF dele sumiu da pasta: este é o que faltava
+                armazenamento.instalar(parcial, repetido.id, repetido.nome)
+                if repetido.situacao_texto == "erro":
+                    repetido.situacao_texto, repetido.erro_texto = "aguardando", ""
+                    s.add(Tarefa(tipo="texto", documento_id=repetido.id))
+                return {"nome": nome, "id": repetido.id, "resultado": "incluido",
+                        "mensagem": f"O PDF que faltava em {repetido.nome} voltou para o lugar."}
             if repetido:
                 parcial.unlink()
                 return {"nome": nome, "id": repetido.id, "resultado": "repetido",
@@ -179,7 +187,7 @@ def importar(c: Importacao) -> list[dict]:
     saida = []
     for p in armazenamento.pdfs_na_entrada():
         with p.open("rb") as f:
-            r = _tentar(c.tema_id, p.name, f)
+            r = _tentar(c.tema_id, armazenamento.nome_da_entrada(p), f)
         if r["resultado"] != "recusado":
             try:
                 p.unlink()

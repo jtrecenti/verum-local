@@ -3,7 +3,7 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, ler_json
+from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
 
 
 def _cliente(c: Credencial):
@@ -31,19 +31,18 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
     # no meio da chamada
     cliente = _cliente(c)
     r = cliente.models.generate_content(model=p.modelo, contents=p.mensagem, config=config)
-    if not r.candidates:
-        raise ErroDoProvedor("recusa", "O filtro do Gemini barrou este documento.")
-    fim = getattr(r.candidates[0].finish_reason, "name", "") or ""
-    if fim == "MAX_TOKENS":
-        raise ErroDoProvedor("grande", "A resposta passou do tamanho máximo do modelo.")
-    if fim in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"):
-        raise ErroDoProvedor("recusa", f"O filtro do Gemini barrou a resposta ({fim}).")
     u = r.usage_metadata
-    return Resposta(
-        ler_json(r.text or ""),
-        (u.prompt_token_count or 0) if u else 0,
-        ((u.candidates_token_count or 0) + (u.thoughts_token_count or 0)) if u else 0,
-    )
+    entrada = (u.prompt_token_count or 0) if u else 0
+    saida = ((u.candidates_token_count or 0) + (u.thoughts_token_count or 0)) if u else 0
+    with cobrados(entrada, saida):
+        if not r.candidates:
+            raise ErroDoProvedor("recusa", "O filtro do Gemini barrou este documento.")
+        fim = getattr(r.candidates[0].finish_reason, "name", "") or ""
+        if fim == "MAX_TOKENS":
+            raise ErroDoProvedor("grande", "A resposta passou do tamanho máximo do modelo.")
+        if fim in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"):
+            raise ErroDoProvedor("recusa", f"O filtro do Gemini barrou a resposta ({fim}).")
+        return Resposta(ler_json(r.text or ""), entrada, saida)
 
 
 def listar(c: Credencial) -> list[str]:

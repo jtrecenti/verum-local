@@ -21,12 +21,13 @@ from verum import (
     chaves,
     copias,
     exemplos,
+    gastos,
     preferencias,
     provedores,
 )
 from verum.api.comum import Corpo
 from verum.config import config
-from verum.fila import fila, gasto_do_mes
+from verum.fila import fila
 from verum.modelos import Documento, Tema
 
 rotas = APIRouter(tags=["sistema"])
@@ -61,11 +62,11 @@ def saude() -> dict:
 @rotas.get("/configuracoes")
 def ver_configuracoes() -> dict:
     with banco.ler() as s:
-        prefs, gasto = preferencias.todas(s), gasto_do_mes(s)
+        prefs, gasto = preferencias.todas(s), gastos.do_mes(s)
         temas = s.scalar(select(func.count()).select_from(Tema))
     return {
         "versao": __version__, "preferencias": prefs, "gasto_do_mes_usd": gasto, "temas": temas,
-        "aviso": estado["aviso"],
+        "aviso": estado["aviso"] or copias.problema,
         "sumiria_com_o_conteiner": armazenamento.sumiria_com_o_conteiner(),
         "provedores": [
             {"id": p, "nome": nome, "disponivel": provedores.disponivel(p),
@@ -175,7 +176,10 @@ def restaurar(arquivo: Annotated[UploadFile, File()]) -> dict:
 
 @rotas.post("/armazenamento/copias", status_code=201)
 def copiar_agora() -> dict:
-    return {"nome": copias.fazer("manual").name}
+    try:
+        return {"nome": copias.fazer("manual").name}
+    except copias.BancoComDefeito as e:
+        raise HTTPException(500, str(e)) from e
 
 
 @rotas.post("/armazenamento/copias/{nome}/restaurar")
@@ -200,7 +204,10 @@ def diagnostico() -> dict:
                                      "Prefira um disco do próprio computador.", grave=False)
     livre = shutil.disk_usage(armazenamento.raiz()).free
     item("Espaço livre", livre > 2e9, f"{livre / 1e9:.1f} GB", grave=livre < 5e8)
-    problema = banco.integro(banco.caminho())
+    try:
+        problema = banco.integro(banco.caminho())
+    except banco.BancoInacessivel as e:
+        problema = str(e)
     item("Banco de dados", not problema, problema or "íntegro")
     with banco.ler() as s:
         ids = list(s.scalars(select(Documento.id)))

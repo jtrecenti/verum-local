@@ -8,6 +8,7 @@ import pytest
 from verum import catalogo
 from verum.nucleo import citacao, esquema, planilha
 from verum.nucleo.corte import cortar
+from verum.nucleo.numeros import ler_numero
 from verum.nucleo.revisao import achatar, aplicar_correcoes, derivar
 from verum.prontos import DECISAO, HOMICIDIO
 
@@ -78,9 +79,13 @@ def test_normalizar_converte_e_avisa():
 
 @pytest.mark.parametrize(("texto", "certo"), [
     ("1.234.567", 1234567), ("1.234,5", 1234.5), ("1234.5", 1234.5), ("-3", -3), ("14 anos", 14), ("nada", None),
+    ("0.125", 0.125), ("1,234.56", 1234.56), ("R$ 10.000", 10000), ("12,5%", 12.5), ("-R$ 3,20", -3.2), ("1,234,567", 1234567),
+    # dois números não viram um terceiro
+    ("10 anos e 6 meses", None), ("entre 10 e 12", None), ("34 ou 35", None), ("1.23.4", None), ("10-12", None),
+    (12345678901234567890, 12345678901234567890), (7.0, 7), (float("nan"), None), (True, None),
 ])
 def test_numeros_brasileiros(texto, certo):
-    assert esquema._numero(texto) == certo
+    assert ler_numero(texto) == certo
 
 
 def test_repartir_nao_perde_bloco():
@@ -120,21 +125,52 @@ def test_achatar_e_corrigir():
     assert "nao" not in nova and SAIDA["pessoas"][1]["nome"] == "Bia"
 
 
-def test_derivar_so_afirma_o_que_sabe():
-    linhas = achatar(PEQUENO, SAIDA)
-    d = derivar(linhas, {
-        "titulo": ("correto", " t "), "dados.valor": ("incorreto", 7),
-        "pessoas[0].nome": ("correto", "Bia"), "sumiu": ("correto", 1),
-    })
-    assert d == {"titulo": ("correto", None), "dados.valor": ("incorreto", 7)}
+def _derivar(antes, depois, avaliacoes, comparaveis=None):
+    a, d = achatar(PEQUENO, antes), achatar(PEQUENO, depois)
+    return derivar(d, a, avaliacoes, comparaveis or {x["chave"] for x in a + d})
 
 
-TEXTO = "[página 1]\nEm 01/02/2020 o réu\nAGREDIU a vítima.\n\n[página 2]\nOutra coisa bem diferente aqui."
+def test_derivar_fora_de_lista():
+    antes = {"titulo": "T", "dados": {"valor": 3, "tipo": "Não", "ok": True}}
+    depois = {"titulo": " t ", "dados": {"valor": 9, "tipo": "Não", "ok": False}}
+    avaliacoes = {"titulo": ("correto", False, None), "dados.valor": ("incorreto", True, 7),
+                  "dados.tipo": ("parcial", True, "Sim"), "dados.ok": ("parcial", False, None),
+                  "sumiu": ("correto", False, None)}
+    assert _derivar(antes, depois, avaliacoes) == {
+        "titulo": ("correto", None), "dados.valor": ("incorreto", 7), "dados.tipo": ("parcial", "Sim")}
+
+
+def test_derivar_em_lista_exige_o_item_inteiro():
+    def pessoas(*p):
+        return {"pessoas": [{"nome": n, "idade": i} for n, i in p]}
+    tudo = {f"pessoas[{i}].{c}": ("correto", False, None) for i in (0, 1) for c in ("nome", "idade")}
+    antes = pessoas(("Ana", 30), ("Bia", 40))
+    # as idades trocaram de dona: na mesma posição há o mesmo valor, e está errado
+    assert _derivar(antes, pessoas(("Bia", 30), ("Ana", 40)), tudo) == {}
+    # só a ordem mudou: vale tudo
+    assert len(_derivar(antes, pessoas(("Bia", 40), ("Ana", 30)), tudo)) == 4
+    # o modelo acertou o que a pessoa tinha corrigido
+    corrigida = tudo | {"pessoas[0].idade": ("incorreto", True, 31)}
+    assert _derivar(antes, pessoas(("Ana", 31)), corrigida)["pessoas[0].idade"] == ("correto", None)
+
+
+def test_pergunta_diferente_nao_herda_resposta():
+    novo = json.loads(json.dumps(PEQUENO))
+    novo["properties"]["dados"]["properties"]["tipo"]["enum"] = ["Provido", "Desprovido"]
+    iguais = esquema.mesma_pergunta(PEQUENO, novo)
+    assert "dados.valor" in iguais and "dados.tipo" not in iguais
+    assert _derivar({"dados": {"tipo": "Sim"}}, {"dados": {"tipo": "Provido"}},
+                    {"dados.tipo": ("correto", False, None)}, iguais) == {}
+
+
+TEXTO = "[página 1]\nEm 01/02/2020 o réu\nAGREDIU a vítima.\n\n[página 2]\nOutra coisa bem diferente aqui.\n\n[página 3]\nEm 01/02/2020 o réu fugiu, e a frase"
 
 
 @pytest.mark.parametrize(("trecho", "pagina", "ok"), [
     ("o réu agrediu a vitima", 1, True), ("Outra coisa bem diferente", 2, True),
     ("Outra coisa bem diferente", 1, False), ("frase que não está lá", 1, False), ("réu", 1, False), (None, 1, False),
+    ("Em 01/02/2020 o réu", 3, True), ("diferente aqui. Em 01/02", 2, True), ("diferente aqui. Em 01/02", 3, True),
+    ("diferente aqui. Em 01/02", 1, False),
 ])
 def test_citacao(trecho, pagina, ok):
     assert citacao.conferir(TEXTO, trecho, pagina).confere is ok
@@ -149,16 +185,16 @@ def test_corte_e_declarado():
 
 
 def test_planilha():
-    registros = [{"arquivo": "a.pdf", "saida": {**SAIDA, "titulo": "=HYPERLINK(1)"}, "avisos": []},
-                 {"arquivo": "b.pdf", "saida": {}, "avisos": []}]
+    registros = [{"arquivo": "a.pdf", "documento": "a1", "saida": {**SAIDA, "titulo": "=HYPERLINK(1)"}, "avisos": []},
+                 {"arquivo": "a.pdf", "documento": "b2", "saida": {}, "avisos": []}]
     livro = openpyxl.load_workbook(io.BytesIO(planilha.para_excel(PEQUENO, registros)))
     assert livro.sheetnames == ["dados", "pessoas", "documentos", "dicionario"]
     dados = [[c.value for c in linha] for linha in livro["dados"]]
-    assert dados[0] == ["arquivo", "titulo", "dados.data", "dados.data__pagina", "dados.data__trecho",
+    assert dados[0] == ["arquivo", "documento", "titulo", "dados.data", "dados.data__pagina", "dados.data__trecho",
                         "dados.tipo", "dados.valor", "dados.ok", "dados.marcas"]
-    assert livro["dados"]["B2"].data_type == "s", "texto de documento nunca vira fórmula"
+    assert livro["dados"]["C2"].data_type == "s", "texto de documento nunca vira fórmula"
     assert dados[1][-1] == "a; b" and len(dados) == 3
-    assert [[c.value for c in linha] for linha in livro["pessoas"]][1:] == [["a.pdf", 1, "Ana", 3], ["a.pdf", 2, "Bia", None]]
+    assert [[c.value for c in linha] for linha in livro["pessoas"]][1:] == [["a.pdf", "a1", 1, "Ana", 3], ["a.pdf", "a1", 2, "Bia", None]]
     z = zipfile.ZipFile(io.BytesIO(planilha.para_csv(PEQUENO, registros)))
     assert set(z.namelist()) == {"dados.csv", "pessoas.csv", "documentos.csv", "dicionario.csv"}
     assert "'=HYPERLINK" in z.read("dados.csv").decode("utf-8-sig")

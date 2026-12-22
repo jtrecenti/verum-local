@@ -7,6 +7,8 @@ As tabelas saem do dicionário:
 - ``documentos``: modelo, versão, revisão e custo de cada linha;
 - ``dicionario``: o que cada coluna quer dizer, para o arquivo se explicar sozinho.
 
+A coluna ``documento`` é o que liga uma aba à outra: dois arquivos podem ter o mesmo nome.
+
 Campo com explicação ganha as colunas ``__pagina`` e ``__trecho``.
 """
 
@@ -30,7 +32,7 @@ from verum.nucleo.revisao import SUFIXO_DA_EXPLICACAO, e_explicacao, lista_de_ob
 Tabela = tuple[str, list[str], list[list[Any]]]
 
 METADADOS = [
-    "arquivo", "paginas", "modelo", "versao_dicionario", "situacao_revisao",
+    "arquivo", "documento", "paginas", "modelo", "versao_dicionario", "situacao_revisao",
     "variaveis_avaliadas", "variaveis_total", "texto_lido_pct", "avisos",
     "tokens_entrada", "tokens_saida", "custo_usd", "extraido_em",
 ]
@@ -88,7 +90,7 @@ def tabelas(esquema: dict, registros: list[dict]) -> list[Tabela]:
 
     def montar(nome: str, no: dict, linhas: list[tuple[list[Any], Any]], ids: list[str]) -> None:
         colunas = _colunas(no)
-        if colunas or not ids[1:]:
+        if colunas or not ids[2:]:
             feitas.append(
                 (nome, [*ids, *map(_titulo, colunas)],
                  [[*i, *(_celula(_pegar(v, c)) for c in colunas)] for i, v in linhas])
@@ -108,7 +110,8 @@ def tabelas(esquema: dict, registros: list[dict]) -> list[Tabela]:
             elif isinstance(campo, dict) and tipo_de(campo) == "object" and not campo.get("enum"):
                 descer(campo, linhas, ids, caminho)
 
-    montar("dados", esquema, [([r["arquivo"]], r.get("saida") or {}) for r in registros], ["arquivo"])
+    montar("dados", esquema, [([r["arquivo"], r["documento"]], r.get("saida") or {}) for r in registros],
+           ["arquivo", "documento"])
     feitas.append(
         ("documentos", METADADOS, [[_celula(r.get(c)) for c in METADADOS] for r in registros])
     )

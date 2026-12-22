@@ -136,16 +136,31 @@ def escrever() -> Iterator[Session]:
             conexao.close()
 
 
+class BancoInacessivel(RuntimeError):
+    """Não deu para abrir o banco, o que não diz nada sobre ele estar bom ou ruim."""
+
+
 def integro(arquivo: Path) -> str:
-    """Vazio se o arquivo é um banco são; senão, o problema."""
+    """Vazio se o arquivo é um banco são; senão, o problema.
+
+    Abre para escrita de propósito: se a luz caiu no meio de uma gravação, é nesta
+    abertura que o SQLite desfaz o que ficou pela metade. Só para leitura, ele não
+    consegue, e um banco bom passaria por corrompido.
+    """
     try:
-        con = sqlite3.connect(f"file:{arquivo.resolve()}?mode=ro", uri=True, timeout=30)
+        con = sqlite3.connect(f"file:{arquivo.resolve()}?mode=rw", uri=True, timeout=30)
         try:
             resposta = con.execute("PRAGMA quick_check(3)").fetchall()
         finally:
             con.close()
     except sqlite3.DatabaseError as e:
-        return str(e)
+        codigo = (getattr(e, "sqlite_errorcode", None) or 0) & 0xFF
+        if codigo in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return str(e)
+        raise BancoInacessivel(
+            f"Não consegui abrir {arquivo.name} ({e}). Outro programa pode estar usando o arquivo, ou "
+            "falta permissão. Nada foi alterado."
+        ) from e
     return "" if resposta == [("ok",)] else "; ".join(str(r[0]) for r in resposta)
 
 

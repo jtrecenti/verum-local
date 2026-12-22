@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from verum import armazenamento, banco, preferencias, provedores, regras
+from verum import armazenamento, banco, gastos, preferencias, provedores, regras
 from verum.nucleo import esquema, instrucoes
 from verum.provedores import ErroDoProvedor, Pedido
 
@@ -47,14 +47,17 @@ ESQUEMA_DA_REGRA = {
 }
 
 
-def _chamar(sistema: str, mensagem: str, formato: dict) -> dict:
+def _chamar(sistema: str, mensagem: str, formato: dict, uso: str) -> dict:
     with banco.ler() as s:
         p = preferencias.todas(s)
+        teto = gastos.teto_atingido(s, p["provedor"], p["modelo"])
     if not p["provedor"] or p["provedor"] == "demo":
         raise HTTPException(
             409, "Isto precisa de um modelo de IA de verdade. Configure uma chave e escolha o modelo "
                  "padrão em Configurações.",
         )
+    if teto:
+        raise HTTPException(409, teto)
     try:
         r = provedores.chamar(
             p["provedor"],
@@ -62,7 +65,9 @@ def _chamar(sistema: str, mensagem: str, formato: dict) -> dict:
                    esforco=p["esforco"]),
         )
     except ErroDoProvedor as e:
+        gastos.registrar(p["provedor"], p["modelo"], uso, *e.tokens)
         raise HTTPException(502, e.mensagem) from e
+    gastos.registrar(p["provedor"], p["modelo"], uso, r.tokens_entrada, r.tokens_saida)
     return esquema.normalizar(formato, r.dados)[0]
 
 
@@ -86,7 +91,7 @@ def propor_dicionario(objetivo: str, documento_id: str | None) -> dict:
         except ValueError as e:
             raise HTTPException(404, "Documento não encontrado.") from e
         mensagem += f"\n\nExemplo de documento:\n<documento>\n{amostra}\n</documento>"
-    r = _chamar(instrucoes.SISTEMA_DICIONARIO, mensagem, ESQUEMA_DA_PROPOSTA)
+    r = _chamar(instrucoes.SISTEMA_DICIONARIO, mensagem, ESQUEMA_DA_PROPOSTA, "dicionario")
     props: dict[str, Any] = {}
     nomes: set[str] = set()
     for bloco in r.get("blocos") or []:
@@ -125,7 +130,7 @@ def propor_regra(pedido: str, dicionario: dict) -> dict:
     )
     mensagem = base
     for tentativa in range(2):
-        r = _chamar(instrucoes.SISTEMA_REGRA, mensagem, ESQUEMA_DA_REGRA)
+        r = _chamar(instrucoes.SISTEMA_REGRA, mensagem, ESQUEMA_DA_REGRA, "regra")
         codigo = re.sub(r"^```\w*\n|\n?```$", "", (r.get("codigo") or "").strip())
         try:
             regras.conferir_codigo(codigo)

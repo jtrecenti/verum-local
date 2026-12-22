@@ -3,7 +3,7 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, ler_json
+from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
 
 
 def _cliente(c: Credencial):
@@ -32,19 +32,20 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
         store=False,  # o documento não fica guardado no painel da OpenAI
         **extra,
     )
-    for item in r.output:
-        for parte in getattr(item, "content", None) or []:
-            if getattr(parte, "type", "") == "refusal":
-                raise ErroDoProvedor("recusa", f"O modelo se recusou a responder: {parte.refusal[:200]}")
-    if r.status == "incomplete":
-        motivo = getattr(r.incomplete_details, "reason", "")
-        if motivo == "content_filter":
-            raise ErroDoProvedor("recusa", "O filtro de conteúdo da OpenAI barrou a resposta.")
-        raise ErroDoProvedor("grande", "A resposta passou do tamanho máximo do modelo.")
     uso = r.usage
-    return Resposta(
-        ler_json(r.output_text), uso.input_tokens if uso else 0, uso.output_tokens if uso else 0
-    )
+    with cobrados(uso and uso.input_tokens, uso and uso.output_tokens):
+        for item in r.output:
+            for parte in getattr(item, "content", None) or []:
+                if getattr(parte, "type", "") == "refusal":
+                    raise ErroDoProvedor("recusa", f"O modelo se recusou a responder: {parte.refusal[:200]}")
+        if r.status == "incomplete":
+            motivo = getattr(r.incomplete_details, "reason", "")
+            if motivo == "content_filter":
+                raise ErroDoProvedor("recusa", "O filtro de conteúdo da OpenAI barrou a resposta.")
+            raise ErroDoProvedor("grande", "A resposta passou do tamanho máximo do modelo.")
+        return Resposta(
+            ler_json(r.output_text), uso.input_tokens if uso else 0, uso.output_tokens if uso else 0
+        )
 
 
 def listar(c: Credencial) -> list[str]:

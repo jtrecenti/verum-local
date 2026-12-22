@@ -132,24 +132,67 @@ def iguais(a: Any, b: Any) -> bool:
     return simples(a) == simples(b)
 
 
-def derivar(linhas: list[dict], conhecidas: dict[str, tuple[str, Any]]) -> dict[str, tuple]:
-    """Aproveita a revisão de uma extração anterior do mesmo documento.
+def _item(caminho: str) -> str:
+    """``vitimas[1].idade`` -> ``vitimas[1]``; vazio para o que não está em lista."""
+    m = re.match(r"[^\[]*\[\d+\]", caminho)
+    return m[0] if m else ""
 
-    ``conhecidas``: caminho -> ``(avaliacao, valor certo)``. Devolve caminho ->
-    ``(avaliacao, valor corrigido)`` só para o que dá para afirmar:
 
-    - valor novo igual ao certo: correto;
-    - valor novo diferente do certo, fora de lista: incorreto, com a correção;
-    - dentro de lista, diferente não prova nada (o modelo pode ter devolvido as
-      pessoas em outra ordem), então volta para a fila de revisão.
+def derivar(
+    novas: list[dict], antigas: list[dict], avaliacoes: dict[str, tuple[str, bool, Any]],
+    comparaveis: set[str],
+) -> dict[str, tuple[str, Any]]:
+    """Aproveita a revisão da extração anterior do mesmo documento.
+
+    ``novas`` e ``antigas``: linhas de ``achatar``. ``avaliacoes``: caminho ->
+    ``(resultado, tem_correcao, valor_corrigido)``. ``comparaveis``: chaves que
+    perguntam a mesma coisa nas duas versões do dicionário. Devolve caminho ->
+    ``(resultado, valor corrigido)`` só para o que dá para afirmar:
+
+    - fora de lista: igual ao certo, correto; diferente, incorreto com a correção (ou
+      parcial, se é o mesmo valor que a pessoa já tinha achado parcial);
+    - dentro de lista: só quando o item inteiro bate com um item antigo já corrigido.
+      A posição não quer dizer nada, porque o modelo pode ter trocado a ordem das
+      pessoas: "Condenado" no lugar de "Condenado" pode ser o réu errado.
     """
-    saida: dict[str, tuple] = {}
-    for linha in linhas:
-        if linha["caminho"] not in conhecidas:
+    certos: dict[str, Any] = {}  # o que a pessoa disse ser a resposta
+    for x in antigas:
+        resultado, tem, corrigido = avaliacoes.get(x["caminho"], ("", False, None))
+        if tem:
+            certos[x["caminho"]] = corrigido
+        elif resultado == "correto":
+            certos[x["caminho"]] = x["valor"]
+
+    saida: dict[str, tuple[str, Any]] = {}
+    soltas = {x["caminho"]: x for x in antigas if not _item(x["caminho"])}
+    itens_novos: dict[str, dict[str, dict]] = {}
+    for x in novas:
+        c = x["caminho"]
+        if item := _item(c):
+            itens_novos.setdefault(item, {})[c[len(item):]] = x
+        elif c in certos and c in soltas and x["chave"] in comparaveis:
+            if iguais(x["valor"], certos[c]):
+                saida[c] = ("correto", None)
+            elif avaliacoes[c][0] == "parcial" and iguais(x["valor"], soltas[c]["valor"]):
+                saida[c] = ("parcial", certos[c])
+            else:
+                saida[c] = ("incorreto", certos[c])
+
+    itens_antigos: dict[str, dict[str, dict]] = {}
+    for x in antigas:
+        if item := _item(x["caminho"]):
+            itens_antigos.setdefault(item, {})[x["caminho"][len(item):]] = x
+    livres = list(itens_antigos)
+    for item, campos in itens_novos.items():
+        if any(x["chave"] not in comparaveis for x in campos.values()):
             continue
-        _, certo = conhecidas[linha["caminho"]]
-        if iguais(linha["valor"], certo):
-            saida[linha["caminho"]] = ("correto", None)
-        elif "[" not in linha["caminho"]:
-            saida[linha["caminho"]] = ("incorreto", certo)
+        for antigo in livres:
+            dele = itens_antigos[antigo]
+            if antigo.split("[")[0] == item.split("[")[0] and dele.keys() == campos.keys() and all(
+                iguais(x["valor"], certos.get(antigo + resto, dele[resto]["valor"]))
+                for resto, x in campos.items()
+            ):
+                livres.remove(antigo)
+                saida |= {item + r: ("correto", None) for r in campos if antigo + r in certos}
+                break
     return saida

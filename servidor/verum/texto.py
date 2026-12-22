@@ -136,11 +136,18 @@ def ocr(imagem: bytes) -> str:
     return r.stdout.decode(errors="replace").strip()
 
 
-def _presta(texto: str) -> bool:
-    uteis = sum(c.isalnum() for c in texto)
+def _uteis(texto: str) -> int:
+    return sum(c.isalnum() for c in texto)
+
+
+def _ilegivel(texto: str) -> bool:
     # fonte sem mapa de caracteres devolve símbolos: há "texto", mas ilegível
     estranhos = sum(c == "�" or "" <= c <= "" for c in texto)
-    return uteis >= MINIMO_POR_PAGINA and estranhos < uteis * 0.1
+    return estranhos > 0 and estranhos >= _uteis(texto) * 0.1
+
+
+def _presta(texto: str) -> bool:
+    return _uteis(texto) >= MINIMO_POR_PAGINA and not _ilegivel(texto)
 
 
 def ler(
@@ -166,7 +173,7 @@ def ler(
             for i, texto in grupo.map(uma, para_ocr):
                 # o OCR só substitui se achou mais: página com duas linhas de texto nativo
                 # e nenhuma imagem não pode perder as duas linhas
-                if len(texto) > len(paginas[i]):
+                if texto and (_ilegivel(paginas[i]) or _uteis(texto) > _uteis(paginas[i])):
                     paginas[i] = texto
                     lidas += 1
     if not any(p.strip() for p in paginas):

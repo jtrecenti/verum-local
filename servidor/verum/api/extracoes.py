@@ -9,12 +9,12 @@ from pydantic import Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from verum import banco, catalogo, preferencias, provedores
+from verum import banco, catalogo, gastos, preferencias, provedores
 from verum.api.comum import Corpo, buscar, iso
 from verum.api.documentos import situacoes
 from verum.api.temas import dicionario_ativo
 from verum.extrair import estimar_tokens
-from verum.fila import ABERTAS, fila, gasto_do_mes, interromper
+from verum.fila import ABERTAS, fila, interromper
 from verum.modelos import Avaliacao, Dicionario, Documento, Extracao, Lote, Tarefa, Tema, agora
 from verum.nucleo import esquema as esq
 from verum.nucleo.corte import CARACTERES_POR_TOKEN
@@ -105,7 +105,7 @@ def estimar(p: PedidoDeLote) -> dict:
             preco = catalogo.custo(provedor, modelo, ent, sai, precos=prefs["precos"])
             custo = None if custo is None or preco is None else custo + preco
             tokens += ent + sai
-        gasto, teto = gasto_do_mes(s), prefs["teto_mensal_usd"]
+        gasto, teto = gastos.do_mes(s), prefs["teto_mensal_usd"]
         return {
             "documentos": len(docs), "provedor": provedor, "modelo": modelo,
             "versao_dicionario": d.numero, "tokens": tokens, "custo_usd": custo,

@@ -9,30 +9,26 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from verum import armazenamento, banco, catalogo, copias, preferencias, texto
+from verum import armazenamento, banco, copias, gastos, preferencias, texto
 from verum.config import nucleos
-from verum.extrair import extrair
+from verum.extrair import Resultado, extrair
 from verum.modelos import Avaliacao, Documento, Extracao, Lote, Tarefa, agora
+from verum.nucleo.esquema import mesma_pergunta
 from verum.nucleo.revisao import achatar, derivar
 from verum.provedores import ErroDoProvedor
 from verum.provedores.base import PARA_O_LOTE, TENTA_DE_NOVO
 
 log = logging.getLogger(__name__)
 TENTATIVAS = 6
+TENTATIVAS_DE_RESPOSTA_RUIM = 2
+"""Cada uma é cobrada, e um modelo que errou duas vezes costuma errar a terceira."""
 ABERTAS = ("pendente", "rodando")
-
-
-def gasto_do_mes(s: Session) -> float:
-    hoje = datetime.now().astimezone()
-    inicio = hoje.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
-    return s.scalar(
-        select(func.coalesce(func.sum(Extracao.custo_usd), 0.0)).where(Extracao.criado_em >= inicio)
-    )
 
 
 def interromper(s: Session, lote_id: int, motivo: str) -> None:
@@ -71,6 +67,12 @@ class Fila:
     def retomar(self) -> None:
         """Devolve à fila o que ficou pela metade."""
         with banco.escrever() as s:
+            # lote cancelado com uma chamada no ar: desligar não pode ressuscitá-lo
+            for t in s.scalars(
+                select(Tarefa).join(Lote).where(Tarefa.estado.in_(ABERTAS), Lote.interrompido != "")
+            ):
+                t.estado, t.erro, t.terminado_em = "cancelada", t.lote.interrompido, agora()
+            s.flush()
             s.execute(update(Tarefa).where(Tarefa.estado == "rodando").values(estado="pendente"))
             s.execute(
                 update(Documento)
@@ -119,7 +121,11 @@ class Fila:
             except Exception as e:
                 log.exception("a tarefa %s falhou", id_)
                 if id_ is not None:
-                    self._terminar_mal(id_, f"Erro inesperado: {type(e).__name__}: {e}")
+                    mensagem = f"Erro inesperado: {type(e).__name__}: {e}"
+                    try:
+                        self._insistir(lambda i=id_, m=mensagem: self._terminar_mal(i, m))
+                    except Exception:  # esta thread não pode morrer
+                        log.exception("não consegui registrar o erro da tarefa %s", id_)
             finally:
                 if id_ is not None and tipo == "extracao":
                     with self._cond:
@@ -128,6 +134,19 @@ class Fila:
             if id_ is None:
                 with self._cond:
                     self._cond.wait(timeout=2)
+
+    def _insistir(self, gravar) -> None:
+        """Grava, nem que precise esperar. Disco cheio passa, e desistir aqui custaria a
+        extração que já foi paga, ou deixaria a tarefa presa em "rodando"."""
+        espera = 2
+        while True:
+            try:
+                return gravar()
+            except (OperationalError, OSError) as e:
+                log.error("não consegui gravar (%s); tento de novo em %s s", e, espera)
+                if self._parar.wait(espera):
+                    return None  # desligando: ao ligar, a tarefa volta para a fila
+                espera = min(espera * 2, 60)
 
     def _pegar(self, tipo: str) -> int | None:
         with banco.ler() as s:
@@ -140,7 +159,7 @@ class Fila:
                 if self._extraindo >= limite:
                     return None
                 self._extraindo += 1
-        achada = None
+        achada, gravou = None, False
         try:
             with banco.escrever() as s:
                 achada = s.scalar(consulta)
@@ -150,8 +169,9 @@ class Fila:
                             estado="rodando", iniciado_em=agora(), tentativas=Tarefa.tentativas + 1
                         )
                     )
+            gravou = achada is not None
         finally:
-            if achada is None and tipo == "extracao":
+            if not gravou and tipo == "extracao":
                 with self._cond:
                     self._extraindo -= 1
         return achada
@@ -219,30 +239,33 @@ class Fila:
                 return None
             lote, prefs = t.lote, preferencias.todas(s)
             doc_id, esquema = t.documento_id, lote.dicionario.esquema
-            teto = prefs["teto_mensal_usd"]
-            pago = catalogo.custo(lote.provedor, lote.modelo, 1, 1, precos=prefs["precos"]) != 0
-            if teto and pago and gasto_do_mes(s) >= teto:
+            if motivo := gastos.teto_atingido(s, lote.provedor, lote.modelo):
                 t.estado = "pendente"
-                interromper(
-                    s, lote.id,
-                    f"O gasto do mês chegou ao teto de US$ {teto:.2f}. "
-                    "Aumente o teto em Configurações para continuar.",
-                )
+                interromper(s, lote.id, motivo)
                 return None
+
+        def pagar(entrada: int, saida: int) -> None:
+            self._insistir(
+                lambda: gastos.registrar(lote.provedor, lote.modelo, "extracao", entrada, saida))
+
         try:
             r = extrair(
                 esquema, armazenamento.ler_texto(doc_id), provedor=lote.provedor,
                 modelo=lote.modelo, esforco=lote.esforco, precos=prefs["precos"],
-                janelas=prefs["janelas"],
+                janelas=prefs["janelas"], ao_pagar=pagar,
             )
         except ErroDoProvedor as e:
             return self._tratar_erro(id_, e)
         except ValueError as e:
             return self._terminar_mal(id_, str(e))
+        self._insistir(lambda: self._gravar_extracao(id_, doc_id, lote, esquema, r))
+        return None
+
+    def _gravar_extracao(self, id_: int, doc_id: str, lote: Lote, esquema: dict, r: Resultado) -> None:
         with banco.escrever() as s:
             t = self._tarefa(s, id_)
             if t is None:
-                return None
+                return
             nova = Extracao(
                 documento_id=doc_id, dicionario_id=lote.dicionario_id, provedor=lote.provedor,
                 modelo=lote.modelo, saida=r.saida, avisos=r.avisos[:200], leituras=r.leituras,
@@ -257,7 +280,6 @@ class Fila:
             if anterior:
                 aproveitar_revisao(s, anterior, nova, esquema)
             t.estado, t.erro, t.terminado_em = "feita", "", agora()
-        return None
 
     def _tratar_erro(self, id_: int, e: ErroDoProvedor) -> None:
         with banco.escrever() as s:
@@ -267,7 +289,8 @@ class Fila:
             if t.lote.interrompido:  # cancelado enquanto a chamada estava no ar
                 t.estado, t.erro, t.terminado_em = "cancelada", t.lote.interrompido, agora()
                 return
-            if e.tipo in TENTA_DE_NOVO and t.tentativas < TENTATIVAS:
+            limite = TENTATIVAS_DE_RESPOSTA_RUIM if e.tipo == "resposta" else TENTATIVAS
+            if e.tipo in TENTA_DE_NOVO and t.tentativas < limite:
                 espera = e.espera or min(5 * 2**t.tentativas, 300)
                 t.estado, t.erro = "pendente", e.mensagem
                 t.tentar_apos = agora() + timedelta(seconds=espera)
@@ -286,22 +309,19 @@ def ultima_extracao(s: Session, documento_id: str) -> Extracao | None:
 
 def aproveitar_revisao(s: Session, anterior: Extracao, nova: Extracao, esquema: dict) -> None:
     """Reextrair não joga fora o que já foi revisado: ver ``nucleo.revisao.derivar``."""
-    antigas = {x["caminho"]: x for x in achatar(anterior.dicionario.esquema, anterior.saida)}
-    conhecidas = {}
-    for a in anterior.avaliacoes:
-        if a.caminho not in antigas:
-            continue
-        if a.tem_correcao:
-            conhecidas[a.caminho] = (a.resultado, a.valor_corrigido)
-        elif a.resultado == "correto":
-            conhecidas[a.caminho] = (a.resultado, antigas[a.caminho]["valor"])
     linhas = achatar(esquema, nova.saida)
     chaves = {x["caminho"]: x["chave"] for x in linhas}
-    for caminho, (resultado, corrigido) in derivar(linhas, conhecidas).items():
+    derivadas = derivar(
+        linhas, achatar(anterior.dicionario.esquema, anterior.saida),
+        {a.caminho: (a.resultado, a.tem_correcao, a.valor_corrigido) for a in anterior.avaliacoes},
+        # resposta certa para uma pergunta não é resposta certa para outra
+        mesma_pergunta(anterior.dicionario.esquema, esquema),
+    )
+    for caminho, (resultado, corrigido) in derivadas.items():
         s.add(
             Avaliacao(
                 extracao_id=nova.id, caminho=caminho, chave=chaves[caminho], resultado=resultado,
-                tem_correcao=resultado == "incorreto", valor_corrigido=corrigido, derivada=True,
+                tem_correcao=resultado != "correto", valor_corrigido=corrigido, derivada=True,
             )
         )
 

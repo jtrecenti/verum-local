@@ -11,11 +11,14 @@ outra pessoa, então duas barreiras independentes:
 from __future__ import annotations
 
 import ast
+import inspect
 import json
 import subprocess
 import sys
 import tempfile
 from typing import Any
+
+from verum.nucleo.numeros import ler_numero
 
 SEGUNDOS = 10
 MEMORIA = 512 * 1024 * 1024
@@ -62,13 +65,8 @@ def data(x):
         pass
     return None
 
-def numero(x):
-    if isinstance(x, bool) or x is None: return None
-    if isinstance(x, (int, float)): return x
-    t = re.sub(r"[^\d,.\-]", "", str(x))
-    if "," in t: t = t.replace(".", "").replace(",", ".")
-    try: return float(t)
-    except ValueError: return None
+#NUMERO
+numero = ler_numero
 
 def simples(x):
     t = unicodedata.normalize("NFD", str(x if x is not None else ""))
@@ -106,7 +104,7 @@ for regra in pedido["regras"]:
         erro = f"{type(e).__name__}: {e}"[:300]
     saida.append({"regra": regra["id"], "achados": achados, "erro": erro})
 sys.stdout.write(json.dumps(saida))
-'''
+'''.replace("#NUMERO", inspect.getsource(ler_numero))
 
 
 class RegraRecusada(ValueError):

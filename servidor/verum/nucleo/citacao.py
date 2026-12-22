@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 
 from verum.nucleo.revisao import e_explicacao
 
@@ -56,53 +57,38 @@ def conferir(texto: str, trecho: str | None, pagina: int | None) -> Conferencia:
         return Conferencia(False, "o trecho citado é curto demais para conferir")
 
     alvo = _normalizar(trecho)
-    corpo = _normalizar(texto or "")
-    posicao = corpo.find(alvo)
-    if posicao < 0:
+    corpo, paginas = _partes(texto or "")
+    if alvo not in corpo:
         return Conferencia(False, "o trecho citado não existe no texto do documento")
-
     if pagina is None:
         return Conferencia(True)
-
-    encontrada = _pagina_em(texto, trecho)
-    if encontrada is None:
+    if not paginas:
         return Conferencia(
             False,
             "o texto deste documento não tem marcadores de página; "
             "a página citada não pode ser conferida",
         )
-    if encontrada != pagina:
-        return Conferencia(
-            False,
-            f"o trecho está na página {encontrada}, e não na {pagina}",
-            pagina_encontrada=encontrada,
-        )
-    return Conferencia(True)
+    achadas = [n for n, t in paginas.items() if alvo in t]
+    if not achadas:  # a frase começa numa página e termina na outra: valem as duas
+        achadas = [n for n in paginas for m in (n - 1, n)
+                   if alvo in f"{paginas.get(m, '')} {paginas.get(m + 1, '')}"]
+    if pagina in achadas:
+        return Conferencia(True)
+    if not achadas:
+        return Conferencia(False, "o trecho citado não está inteiro em nenhuma página")
+    return Conferencia(
+        False, f"o trecho está na página {achadas[0]}, e não na {pagina}",
+        pagina_encontrada=achadas[0],
+    )
 
 
-def _pagina_em(texto: str, trecho: str) -> int | None:
-    """O número do marcador mais próximo ANTES do trecho, no texto original.
-
-    Busca no texto cru, e não no normalizado, porque as posições precisam
-    corresponder às dos marcadores. Quando a busca crua falha (acento, espaço),
-    cai para uma varredura por página, que é mais lenta e sempre funciona.
-    """
-    posicao = texto.find(trecho.strip())
-    if posicao >= 0:
-        marcadores = [m for m in MARCADOR.finditer(texto) if m.start() < posicao]
-        return int(marcadores[-1].group(1)) if marcadores else None
-
-    alvo = _normalizar(trecho)
-    atual: int | None = None
-    inicio = 0
-    for m in MARCADOR.finditer(texto):
-        if atual is not None and alvo in _normalizar(texto[inicio : m.start()]):
-            return atual
-        atual = int(m.group(1))
-        inicio = m.end()
-    if atual is not None and alvo in _normalizar(texto[inicio:]):
-        return atual
-    return None
+@lru_cache(maxsize=2)
+def _partes(texto: str) -> tuple[str, dict[int, str]]:
+    """O texto normalizado, corrido e por página. Guardado porque um dicionário grande
+    faz centenas de perguntas ao mesmo processo de mil páginas."""
+    pedacos = MARCADOR.split(texto)
+    paginas = {int(n): _normalizar(t) for n, t in zip(pedacos[1::2], pedacos[2::2], strict=True)}
+    return " ".join(filter(None, [_normalizar(pedacos[0]), *paginas.values()])), paginas
 
 
 def conferir_saida(saida: object, texto: str) -> tuple[int, int]:

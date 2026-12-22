@@ -38,8 +38,9 @@ def _travar():
 
 
 def preparar_dados() -> None:
+    desfeita = copias.desfazer_restauracao()  # antes de tudo: o resto conta com os dados no lugar
     copias.limpar_restos()
-    sistema.estado["aviso"] = copias.socorrer_banco() or ""
+    sistema.estado["aviso"] = " ".join(filter(None, (desfeita, copias.socorrer_banco())))
     atual = banco.caminho()
     if atual.exists():
         versao = banco.versao_do_arquivo(atual)
