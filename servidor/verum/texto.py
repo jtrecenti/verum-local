@@ -1,0 +1,178 @@
+"""PDF -> texto com marcadores ``[página N]``.
+
+Cada página usa o texto que já vem no PDF; se ela não tiver texto que preste (página
+escaneada), é desenhada e passa pelo Tesseract. Tudo na própria máquina.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import subprocess
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+import pypdfium2 as pdfium
+
+from verum.config import config, nucleos
+
+MINIMO_POR_PAGINA = 40
+"""Letras e números. Menos que isso costuma ser só o carimbo eletrônico numa digitalização."""
+PONTOS_POR_POLEGADA = 300
+LADO_MAXIMO = 5_000
+
+# O PDFium não aguenta duas threads ao mesmo tempo, nem em documentos diferentes.
+_pdfium = threading.Lock()
+
+
+class PdfRuim(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Leitura:
+    texto: str
+    paginas: int
+    origem: str
+    """nativo, ocr ou misto"""
+
+
+@contextmanager
+def _aberto(arquivo: Path) -> Iterator[pdfium.PdfDocument]:
+    """Só use com ``_pdfium`` na mão."""
+    try:
+        doc = pdfium.PdfDocument(arquivo)
+    except pdfium.PdfiumError as e:
+        if "assword" in str(e):
+            raise PdfRuim("O PDF está protegido por senha. Tire a senha e envie de novo.") from e
+        raise PdfRuim("O PDF está danificado e não abre.") from e
+    try:
+        yield doc
+    finally:
+        doc.close()
+
+
+def contar_paginas(arquivo: Path) -> int:
+    with _pdfium, _aberto(arquivo) as doc:
+        if not len(doc):
+            raise PdfRuim("O PDF não tem nenhuma página.")
+        return len(doc)
+
+
+def _nativo(arquivo: Path, i: int) -> str:
+    with _pdfium, _aberto(arquivo) as doc:
+        pagina = doc[i]
+        texto = pagina.get_textpage().get_text_bounded()
+    return texto.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").strip()
+
+
+def desenhar(arquivo: Path, i: int, *, largura: int | None = None) -> bytes:
+    """A página ``i`` (de zero) em PNG."""
+    with _pdfium, _aberto(arquivo) as doc:
+        if not 0 <= i < len(doc):
+            raise IndexError("página inexistente")
+        pagina = doc[i]
+        w, h = pagina.get_size()
+        escala = largura / w if largura else PONTOS_POR_POLEGADA / 72
+        # página gigante (planta, foto mal digitalizada) comeria a memória toda
+        escala = min(escala, LADO_MAXIMO / max(w, h, 1))
+        imagem = pagina.render(scale=escala, grayscale=largura is None).to_pil()
+    buf = io.BytesIO()
+    imagem.save(buf, "PNG", compress_level=1)
+    return buf.getvalue()
+
+
+def onde(arquivo: Path, i: int, trecho: str) -> list[dict[str, float]]:
+    """Retângulos do trecho na página, em frações da largura e da altura.
+
+    Só acha quando a página tem texto nativo. A busca ignora espaço e quebra de linha,
+    porque a citação vem com a frase inteira e o PDF guarda linha por linha.
+    """
+    alvo = re.sub(r"\s+", "", trecho).casefold()
+    if len(alvo) < 6:
+        return []
+    with _pdfium, _aberto(arquivo) as doc:
+        if not 0 <= i < len(doc):
+            return []
+        pagina = doc[i]
+        w, h = pagina.get_size()
+        tp = pagina.get_textpage()
+        letras, posicoes = [], []
+        for n, c in enumerate(tp.get_text_range()):
+            if not c.isspace():
+                letras.append(c.casefold()[:1])
+                posicoes.append(n)
+        inicio = "".join(letras).find(alvo)
+        if inicio < 0 or not w or not h:
+            return []
+        de, ate = posicoes[inicio], posicoes[min(inicio + len(alvo), len(posicoes)) - 1]
+        n_ret = tp.count_rects(de, ate - de + 1)
+        caixas = [tp.get_rect(k) for k in range(n_ret)]
+    return [
+        {"x": esq / w, "y": 1 - topo / h, "largura": (dir_ - esq) / w, "altura": (topo - base) / h}
+        for esq, base, dir_, topo in caixas
+    ]
+
+
+def ocr(imagem: bytes) -> str:
+    try:
+        r = subprocess.run(
+            [config().tesseract, "stdin", "stdout", "-l", "por", "--psm", "3"],
+            input=imagem, capture_output=True, timeout=300,
+            # uma thread por página, e as páginas em paralelo: rende mais do que o contrário
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+        )
+    except FileNotFoundError as e:
+        raise PdfRuim("O Tesseract não está instalado, e este PDF é digitalizado.") from e
+    except subprocess.TimeoutExpired as e:
+        raise PdfRuim("O reconhecimento de texto de uma página demorou demais.") from e
+    if r.returncode:
+        raise PdfRuim(f"O Tesseract falhou: {r.stderr.decode(errors='replace')[-200:]}")
+    return r.stdout.decode(errors="replace").strip()
+
+
+def _presta(texto: str) -> bool:
+    uteis = sum(c.isalnum() for c in texto)
+    # fonte sem mapa de caracteres devolve símbolos: há "texto", mas ilegível
+    estranhos = sum(c == "�" or "" <= c <= "" for c in texto)
+    return uteis >= MINIMO_POR_PAGINA and estranhos < uteis * 0.1
+
+
+def ler(
+    arquivo: Path, *, forcar_ocr: bool = False, parar: Callable[[], bool] = lambda: False
+) -> Leitura:
+    total = contar_paginas(arquivo)
+    paginas: list[str] = []
+    para_ocr: list[int] = []
+    for i in range(total):
+        nativo = "" if forcar_ocr else _nativo(arquivo, i)
+        paginas.append(nativo)
+        if not _presta(nativo):
+            para_ocr.append(i)
+
+    def uma(i: int) -> tuple[int, str]:
+        if parar():
+            raise InterruptedError
+        return i, ocr(desenhar(arquivo, i))
+
+    lidas = 0
+    if para_ocr:
+        with ThreadPoolExecutor(max_workers=max(1, min(nucleos() - 1, 8))) as grupo:
+            for i, texto in grupo.map(uma, para_ocr):
+                # o OCR só substitui se achou mais: página com duas linhas de texto nativo
+                # e nenhuma imagem não pode perder as duas linhas
+                if len(texto) > len(paginas[i]):
+                    paginas[i] = texto
+                    lidas += 1
+    if not any(p.strip() for p in paginas):
+        raise PdfRuim("Não encontrei nenhum texto neste PDF, nem com reconhecimento de imagem.")
+    # se o próprio documento trouxer "[página 3]" escrito, não pode passar por marcador nosso
+    limpas = (re.sub(r"\[página (\d+)\]", r"(página \1)", p) for p in paginas)
+    texto = "\n\n".join(f"[página {i}]\n{p}" for i, p in enumerate(limpas, 1))
+    origem = "nativo" if not lidas else ("ocr" if lidas == total else "misto")
+    return Leitura(texto, total, origem)
