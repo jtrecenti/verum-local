@@ -1,0 +1,41 @@
+# Conferência e exportação
+
+## Regras
+
+Uma regra procura contradições que o modelo não percebe, como uma denúncia anterior ao crime. Ela roda sobre todos os documentos extraídos, sem chamar a IA e sem custo.
+
+![Conferência acusando uma contradição](../imagens/conferencia.png)
+
+Clique em **Nova regra** e descreva a contradição em português. O modelo escreve o código, você testa e salva. Também dá para escrever à mão:
+
+```python
+def verificar(doc):
+    processo = doc.get("processo") or {}
+    dif = dias(processo.get("data_fato"), processo.get("data_denuncia"))
+    if dif is not None and dif < 0:
+        return f"A denúncia é {-dif} dias anterior ao crime."
+```
+
+A função recebe os dados do documento, já com as suas correções. Ela devolve um texto quando há problema e nada quando está tudo bem.
+
+| Ajudante | Faz |
+|---|---|
+| `data(x)` | Lê `15/03/2021` ou `2021-03-15` como data |
+| `dias(a, b)` | Dias de `a` até `b`. Negativo se `b` vem antes |
+| `numero(x)` | Lê `R$ 1.234,56` como `1234.56` |
+| `vazio(x)` | Verdadeiro para vazio, "não consta", "sem informação" |
+| `simples(x)` | Texto sem acento e em minúsculas, para comparar |
+
+O código roda [isolado](../desenvolvimento/seguranca.md#regras-de-conferencia): sem acesso a arquivos, rede ou chaves.
+
+Uma acusação pode ser erro da extração ou do próprio processo. Abra o documento para decidir.
+
+## Exportar
+
+| Formato | Conteúdo |
+|---|---|
+| Excel | Aba `dados`, com uma linha por documento, e uma aba para cada lista. As abas `documentos` e `dicionario` contam o modelo, o custo e o que cada coluna quer dizer |
+| CSV | As mesmas tabelas em arquivos `.csv`, dentro de um `.zip` |
+| JSON | A estrutura completa, para programas |
+
+Os valores que você corrigiu entram no lugar dos originais. Marque **Só documentos com a revisão completa** para deixar os outros de fora.

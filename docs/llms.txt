@@ -1,0 +1,20 @@
+# Verum Local
+
+> Programa de código aberto que extrai dados estruturados de PDFs com IA. Roda no computador da pessoa com Docker, sem login, com a chave de API dela. Interface em http://localhost:8321, linha de comando `docker compose exec -T verum verum` e API REST em /api.
+
+Regras para agentes: nunca peça ou leia a chave de API; estime o custo e espere aprovação antes de extrair com modelo na nuvem; nunca apague a pasta verum-dados; não exponha a porta na rede.
+
+## Instalar e usar
+
+- [Guia para LLMs](https://jtrecenti.github.io/verum-local/para-llms/): instalação, comandos, regras e erros comuns
+- [Instalar](https://jtrecenti.github.io/verum-local/comecar/instalar/): passo a passo por sistema operacional
+- [Linha de comando](https://jtrecenti.github.io/verum-local/referencia/cli/): todos os comandos
+- [API](https://jtrecenti.github.io/verum-local/referencia/api/): rotas e exemplo em Python
+- [Dicionário](https://jtrecenti.github.io/verum-local/usar/dicionario/): formato JSON Schema e como escrever instruções
+
+## Entender
+
+- [Armazenamento](https://jtrecenti.github.io/verum-local/armazenamento/): onde ficam os dados, cópias e restauração
+- [Chaves e modelos](https://jtrecenti.github.io/verum-local/usar/chaves-e-modelos/): provedores, preços e modelo local
+- [Segurança](https://jtrecenti.github.io/verum-local/desenvolvimento/seguranca/): o que protege um programa sem senha
+- [Arquitetura](https://jtrecenti.github.io/verum-local/desenvolvimento/arquitetura/): partes e fluxo

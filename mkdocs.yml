@@ -1,0 +1,87 @@
+site_name: Verum Local
+site_url: https://jtrecenti.github.io/verum-local/
+site_description: De PDF a planilha com IA, no seu computador e com a sua chave.
+site_author: Julio Trecenti
+repo_url: https://github.com/jtrecenti/verum-local
+repo_name: jtrecenti/verum-local
+strict: true
+
+theme:
+  name: material
+  language: pt-BR
+  custom_dir: docs-tema
+  logo: imagens/icone.svg
+  favicon: imagens/icone.svg
+  font: { text: Roboto, code: Roboto Mono }
+  icon: { repo: fontawesome/brands/github }
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Usar tema escuro }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Usar tema claro }
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - toc.follow
+
+extra_css: [extras/verum.css]
+exclude_docs: |
+  requirements.txt
+
+plugins:
+  - search: { lang: pt }
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: [.]
+      check_paths: true
+  - pymdownx.tabbed: { alternate_style: true }
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Início: index.md
+  - Começar:
+      - Instalar: comecar/instalar.md
+      - Primeiro projeto: comecar/primeiro-projeto.md
+      - Problemas comuns: comecar/problemas.md
+  - Usar:
+      - Dicionário: usar/dicionario.md
+      - Extração: usar/extracao.md
+      - Revisão: usar/revisao.md
+      - Conferência e exportação: usar/conferencia.md
+      - Chaves, modelos e custo: usar/chaves-e-modelos.md
+  - Armazenamento: armazenamento.md
+  - Para LLMs: para-llms.md
+  - Referência:
+      - Linha de comando: referencia/cli.md
+      - API: referencia/api.md
+      - Variáveis de ambiente: referencia/configuracao.md
+  - Desenvolvimento:
+      - Arquitetura: desenvolvimento/arquitetura.md
+      - Decisões: desenvolvimento/decisoes.md
+      - Segurança: desenvolvimento/seguranca.md
+      - Testes: desenvolvimento/testes.md
+      - Plano e próximos passos: desenvolvimento/plano.md

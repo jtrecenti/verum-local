@@ -1,0 +1,6 @@
+version: 2
+updates:
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly }, groups: { actions: { patterns: ["*"] } } }
+  - { package-ecosystem: uv, directory: /servidor, schedule: { interval: monthly }, groups: { python: { patterns: ["*"] } } }
+  - { package-ecosystem: npm, directory: /interface, schedule: { interval: monthly }, groups: { npm: { patterns: ["*"] } } }
+  - { package-ecosystem: docker, directory: /, schedule: { interval: monthly } }
