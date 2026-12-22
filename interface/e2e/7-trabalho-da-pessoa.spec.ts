@@ -89,6 +89,46 @@ test("queda do servidor não apaga a tela, e ela volta sozinha", async ({ page, 
   await expect(page.getByText("O Verum não está respondendo", { exact: true })).toHaveCount(0);
 });
 
+test("sem internet, a revisão continua sendo gravada", async ({ page, request, context }) => {
+  const { doc } = await abrirRevisao(page, request, 5);
+  // o Chrome bloquearia até o localhost; o que interessa é o aviso de "offline" que a página recebe
+  await page.evaluate(() => { Object.defineProperty(navigator, "onLine", { get: () => false }); window.dispatchEvent(new Event("offline")); });
+  const l = linha(page, "processo.comarca");
+  await l.getByRole("button", { name: "Parcial" }).click();
+  await expect.poll(async () => {
+    const r = await (await request.get(`/api/documentos/${doc.id}/revisao`)).json();
+    return r.variaveis.find((v: { caminho: string }) => v.caminho === "processo.comarca").avaliacao?.resultado;
+  }, { timeout: 5000 }).toBe("parcial");
+  await context.setOffline(false);
+});
+
+test("correção recusada depois de sair da tela não some calada", async ({ page, request }) => {
+  await abrirRevisao(page, request, 1);
+  const l = linha(page, "vitimas[0].idade");
+  await l.getByRole("button", { name: "Incorreto" }).click();
+  await page.route("**/avaliacoes", async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); });
+  await l.getByLabel("Valor certo").fill("34 ou 35");
+  await page.getByRole("link", { name: "Documentos" }).first().click();
+  await expect(page.getByText("Uma avaliação não foi gravada")).toBeVisible();
+  await page.getByRole("link", { name: "Voltar ao documento" }).click();
+  await expect(l.getByLabel("Valor certo")).toHaveValue("34 ou 35");
+  await expect(l.getByRole("alert")).toContainText("Não foi gravado");
+});
+
+test("fechar 'Montar com IA' antes da resposta não troca o dicionário", async ({ page, request }) => {
+  const { id } = await (await request.post("/api/temas", { data: { nome: "Proposta tardia", modelo_pronto: "homicidio" } })).json();
+  await page.route("**/dicionarios/gerar", async (r) => { await new Promise((ok) => setTimeout(ok, 1000)); await r.fulfill({ json: { esquema: { type: "object", properties: { intruso: { type: "string" } } } } }).catch(() => {}); });
+  await page.goto(`/temas/${id}/dicionario`);
+  await page.getByRole("button", { name: "Montar com IA" }).click();
+  await page.getByLabel("O que você quer estudar?").fill("Sentenças de homicídio");
+  await page.getByRole("button", { name: "Propor dicionário" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancelar" }).click();
+  await page.locator('[value="comarca"]').fill("foro");
+  await page.waitForTimeout(1500);
+  await expect(page.locator('[value="foro"]')).toHaveCount(1);
+  await expect(page.locator('[value="intruso"]')).toHaveCount(0);
+});
+
 test("dicionário: sair com alterações pergunta antes, excluir tem volta", async ({ page, request }) => {
   const { id } = await (await request.post("/api/temas", { data: { nome: "Sem perder", modelo_pronto: "homicidio" } })).json();
   await page.goto(`/temas/${id}/dicionario`);

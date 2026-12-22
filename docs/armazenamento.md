@@ -108,7 +108,7 @@ Só um Verum por vez usa a pasta. O segundo se recusa a ligar.
 
 - Um arquivo só aparece com o nome final quando está inteiro no disco. Falta de luz não deixa PDF pela metade.
 - Se a luz cair no meio de uma restauração, ela é desfeita ao ligar, e tudo volta a ser como era antes.
-- Ao ligar, o banco é conferido. Se estiver corrompido, a última cópia boa entra no lugar, o arquivo ruim é guardado e um aviso aparece na tela.
+- Ao ligar, o banco é conferido. Se estiver corrompido ou tiver sumido, a última cópia boa entra no lugar, o arquivo ruim é guardado e um aviso aparece na tela.
 - Cada cópia automática é conferida antes de entrar na lista. Um banco com defeito não empurra as cópias boas para fora.
 - Documento excluído fica 30 dias em `lixeira`. Voltar a uma cópia do banco traz o PDF junto.
 - Dados gravados por uma versão mais nova do programa não são abertos por uma antiga.
