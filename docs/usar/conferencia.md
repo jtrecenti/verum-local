@@ -37,9 +37,14 @@ Uma acusação pode ser erro da extração ou do próprio processo. Abra o docum
 | Formato | Conteúdo |
 |---|---|
 | Excel | Aba `dados`, com uma linha por documento, e uma aba para cada lista. As abas `documentos` e `dicionario` contam o modelo, o custo e o que cada coluna quer dizer |
-| CSV | As mesmas tabelas em arquivos `.csv`, dentro de um `.zip` |
+| CSV | As mesmas tabelas em arquivos `.csv` separados por vírgula, dentro de um `.zip`. É para R e Python. Para o Excel, use o formato Excel |
 | JSON | A estrutura completa, para programas |
 
 A coluna `documento` é o identificador do arquivo. Use-a para juntar as abas, porque dois arquivos podem ter o mesmo nome.
+
+- Uma variável sua que também se chame `documento` ou `arquivo` leva o nome da aba na frente, como `partes.documento`.
+- Duas listas com o mesmo nome levam o do bloco: `autor_advogados` e `reu_advogados`.
+- O Excel aceita 32.767 caracteres por célula. O que passa disso é cortado, com um aviso na própria célula.
+- Só entram os documentos extraídos com a versão escolhida do dicionário.
 
 Os valores que você corrigiu entram no lugar dos originais. Marque **Só documentos com a revisão completa** para deixar os outros de fora.

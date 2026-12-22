@@ -202,6 +202,17 @@ _VERDADEIROS = {"true", "sim", "verdadeiro", "1", "yes"}
 _FALSOS = {"false", "não", "nao", "falso", "0", "no"}
 
 
+def _so_texto_valido(v: Any) -> Any:
+    """Emoji cortado ao meio passa pelo JSON, mas nenhum arquivo aceita gravá-lo."""
+    if isinstance(v, str):
+        return v.encode("utf-8", "ignore").decode()
+    if isinstance(v, list):
+        return [_so_texto_valido(x) for x in v]
+    if isinstance(v, dict):
+        return {_so_texto_valido(k): _so_texto_valido(x) for k, x in v.items()}
+    return v
+
+
 def normalizar(esquema: dict, resposta: Any) -> tuple[dict, list[str]]:
     """Encaixa a resposta no dicionário. Devolve ``(saida, avisos)``.
 
@@ -263,6 +274,7 @@ def normalizar(esquema: dict, resposta: Any) -> tuple[dict, list[str]]:
             saida[nome] = x
         return saida
 
+    resposta = _so_texto_valido(resposta)
     if not isinstance(resposta, dict):
         return objeto(esquema, {}, ""), ["O modelo não devolveu um objeto JSON."]
     return objeto(esquema, resposta, ""), avisos

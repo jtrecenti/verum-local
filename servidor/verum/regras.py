@@ -5,7 +5,7 @@ outra pessoa, então duas barreiras independentes:
 
 1. o texto só passa se cada construção estiver numa lista do que é permitido;
 2. roda em outro processo, sem variáveis de ambiente (onde estariam as chaves), com
-   teto de memória e de tempo, e sem poder gravar arquivos.
+   teto de memória e de tempo, e sem poder abrir nenhum arquivo ou conexão.
 """
 
 from __future__ import annotations
@@ -83,6 +83,11 @@ def dias(a, b):
 
 pedido = json.load(sys.stdin)
 import builtins
+# daqui em diante nenhum arquivo ou conexão a mais pode ser aberto: nem as chaves, nem a internet
+try:
+    resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))
+except (ValueError, OSError):
+    pass
 livres = {n: getattr(builtins, n) for n in pedido["funcoes"]}
 def montar(codigo):
     ns = {"__builtins__": dict(livres), "data": data, "numero": numero, "simples": simples,
@@ -97,7 +102,7 @@ for regra in pedido["regras"]:
         f = montar(regra["codigo"])
         for doc in pedido["documentos"]:
             r = f(json.loads(doc["dados"]))
-            if r is not None and r is not False and r != "":
+            if r:  # None, False, 0, "" e [] dizem o mesmo: nada a apontar
                 texto = "A regra foi violada." if r is True else str(r)
                 achados.append({"documento": doc["id"], "motivo": texto[:500]})
     except Exception as e:
@@ -117,7 +122,7 @@ def conferir_codigo(codigo: str) -> None:
         raise RegraRecusada("A regra é grande demais.")
     try:
         arvore = ast.parse(codigo)
-    except (SyntaxError, ValueError, RecursionError) as e:
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as e:
         raise RegraRecusada(f"O código tem um erro de sintaxe: {e}") from e
 
     corpo = arvore.body

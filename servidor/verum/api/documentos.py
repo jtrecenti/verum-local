@@ -266,6 +266,8 @@ def ver_pagina(id_: str, n: int, largura: Annotated[int, Query(ge=100, le=2400)]
         imagem = texto.desenhar(arquivo, n - 1, largura=largura)
     except IndexError as e:
         raise HTTPException(404, "Esta página não existe.") from e
+    except texto.PdfRuim as e:
+        raise HTTPException(422, str(e)) from e
     return Response(imagem, media_type="image/png",
                     headers={"Cache-Control": "private, max-age=86400, immutable"})
 
@@ -273,4 +275,7 @@ def ver_pagina(id_: str, n: int, largura: Annotated[int, Query(ge=100, le=2400)]
 @rotas.get("/documentos/{id_}/paginas/{n}/trecho")
 def onde_esta(id_: str, n: int, texto_citado: Annotated[str, Query(alias="texto", max_length=5000)]) -> list[dict]:
     arquivo, _ = _pdf(id_)
-    return texto.onde(arquivo, n - 1, texto_citado)
+    try:
+        return texto.onde(arquivo, n - 1, texto_citado)
+    except texto.PdfRuim:
+        return []

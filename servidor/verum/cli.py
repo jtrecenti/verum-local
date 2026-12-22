@@ -21,10 +21,14 @@ from verum import __version__
 
 
 class Falha(Exception):
-    pass
+    """``resultado`` é o que deu para fazer: sai na saída padrão mesmo com o código 1."""
+
+    def __init__(self, mensagem: str, resultado: Any = None) -> None:
+        super().__init__(mensagem)
+        self.resultado = resultado
 
 
-def _api(a: argparse.Namespace, metodo: str, rota: str, **k: Any) -> Any:
+def _api(a: argparse.Namespace, metodo: str, rota: str, *, cru: bool = False, **k: Any) -> Any:
     import httpx
 
     try:
@@ -34,6 +38,8 @@ def _api(a: argparse.Namespace, metodo: str, rota: str, **k: Any) -> Any:
     em_json = "json" in r.headers.get("content-type", "")
     if r.is_error:
         raise Falha(r.json().get("detail", r.text) if em_json else f"erro {r.status_code}")
+    if cru:
+        return r
     if r.status_code == 204:
         return None
     return r.json() if em_json else r
@@ -70,8 +76,10 @@ def _diagnostico(a: argparse.Namespace) -> Any:
     if not a.json:
         for i in d["itens"]:
             print(f"[{i['estado']:^5}] {i['nome']}: {i['detalhe']}")
-        return None
-    return d
+    ruins = [i["nome"] for i in d["itens"] if i["estado"] == "erro"]
+    if ruins:
+        raise Falha(f"Há problema em: {', '.join(ruins)}.", d if a.json else None)
+    return d if a.json else None
 
 
 def _temas(a: argparse.Namespace) -> Any:
@@ -93,16 +101,26 @@ def _dicionario(a: argparse.Namespace) -> Any:
 def _importar(a: argparse.Namespace) -> Any:
     t = _tema(a)
     if not a.arquivos:
-        return _api(a, "POST", "/entrada/importar", json={"tema_id": t["id"]})
+        return _tudo_entrou(_api(a, "POST", "/entrada/importar", json={"tema_id": t["id"]}))
     saida = []
     for nome in a.arquivos:
         p = Path(nome)
-        for arq in sorted(p.rglob("*.pdf")) if p.is_dir() else [p]:
+        arquivos = sorted(x for x in p.rglob("*") if x.suffix.lower() == ".pdf") if p.is_dir() else [p]
+        if not arquivos:
+            raise Falha(f"Não há nenhum PDF em {p}.", saida)
+        for arq in arquivos:
             if not arq.exists():
                 raise Falha(f"Não achei {arq}. Dentro do Docker só existe o que está em /dados/entrada.")
             with arq.open("rb") as f:
                 saida += _api(a, "POST", "/documentos", data={"tema_id": t["id"]},
                               files={"arquivos": (arq.name, f, "application/pdf")})
+    return _tudo_entrou(saida)
+
+
+def _tudo_entrou(saida: list[dict]) -> list[dict]:
+    recusados = [x["nome"] for x in saida if x["resultado"] == "recusado"]
+    if recusados:
+        raise Falha(f"{len(recusados)} de {len(saida)} recusados: {', '.join(recusados)[:300]}.", saida)
     return saida
 
 
@@ -116,7 +134,11 @@ def _extrair(a: argparse.Namespace) -> Any:
     lote = _api(a, "POST", "/lotes", json=pedido)
     if a.esperar:
         _esperar(a)
-        return _api(a, "GET", f"/lotes/{lote['id']}")
+        lote = _api(a, "GET", f"/lotes/{lote['id']}")
+        if faltou := lote["erro"] + lote["cancelada"]:
+            motivo = lote["interrompido"] or next((e["erro"] for e in lote["erros"]), "")
+            raise Falha(f"{faltou} de {lote['total']} documentos não foram extraídos. {motivo}".strip(), lote)
+        return lote
     return lote | {"estimativa": estimativa}
 
 
@@ -125,21 +147,31 @@ def _esperar(a: argparse.Namespace) -> Any:
     while time.monotonic() < fim:
         fila = _api(a, "GET", "/fila")
         if fila["parada"]:
+            if n := fila["documentos_com_erro"]:
+                _avisar(f"{n} documento(s) com erro na leitura. Veja a tela Documentos.")
             return fila
         time.sleep(1)
     raise Falha(f"Ainda há trabalho na fila depois de {a.limite} segundos.")
 
 
+def _avisar(texto: str) -> None:
+    print(f"Aviso: {texto}", file=sys.stderr)
+
+
 def _exportar(a: argparse.Namespace) -> Any:
     t = _tema(a)
-    r = _api(a, "GET", f"/temas/{t['id']}/exportar",
+    r = _api(a, "GET", f"/temas/{t['id']}/exportar", cru=True,
              params={"formato": a.formato, "so_revisados": a.so_revisados})
-    conteudo = r.content if hasattr(r, "content") else json.dumps(r, ensure_ascii=False, indent=2).encode()
+    conteudo = r.content
+    n, fora = (int(r.headers[f"x-verum-{h}"]) for h in ("documentos", "de-outra-versao"))
+    if fora:
+        _avisar(f"{fora} documento(s) ficaram de fora: foram extraídos com outra versão do dicionário. "
+                "Refaça com: extrair --todos")
     if a.saida == "-":
         sys.stdout.buffer.write(conteudo)
         return None
     Path(a.saida).write_bytes(conteudo)
-    return {"arquivo": a.saida, "bytes": len(conteudo)}
+    return {"arquivo": a.saida, "bytes": len(conteudo), "documentos": n, "de_outra_versao": fora}
 
 
 def _chave(a: argparse.Namespace) -> Any:
@@ -160,12 +192,16 @@ def _copia(a: argparse.Namespace) -> Any:
     import httpx
 
     parcial = Path(f"{a.saida}.parcial")
-    with httpx.stream("GET", f"{a.servidor.rstrip('/')}/api/armazenamento/copia.zip", timeout=600) as r:
-        if r.is_error:
-            raise Falha(f"erro {r.status_code}")
-        with parcial.open("wb") as f:
-            for bloco in r.iter_bytes():
-                f.write(bloco)
+    try:
+        with httpx.stream("GET", f"{a.servidor.rstrip('/')}/api/armazenamento/copia.zip", timeout=600) as r:
+            if r.is_error:
+                raise Falha(f"erro {r.status_code}")
+            with parcial.open("wb") as f:
+                for bloco in r.iter_bytes():
+                    f.write(bloco)
+    except httpx.HTTPError as e:
+        parcial.unlink(missing_ok=True)  # uma cópia pela metade passaria por boa
+        raise Falha(f"A cópia não terminou ({type(e).__name__}). O Verum está ligado em {a.servidor}?") from e
     parcial.replace(a.saida)
     return {"arquivo": a.saida, "bytes": Path(a.saida).stat().st_size}
 
@@ -247,6 +283,7 @@ def principal() -> None:
     try:
         _mostrar(a.fazer(a), a.json)
     except (Falha, OSError, ValueError) as e:
+        _mostrar(getattr(e, "resultado", None), a.json)
         print(json.dumps({"erro": str(e)}, ensure_ascii=False) if a.json else f"Erro: {e}", file=sys.stderr)
         sys.exit(1)
 

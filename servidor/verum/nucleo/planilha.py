@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import zipfile
+from collections import Counter
+from collections.abc import Iterator
 from datetime import datetime
 from io import BytesIO, StringIO
 from typing import Any
@@ -38,6 +41,12 @@ METADADOS = [
 ]
 
 
+FIXAS = {"dados", "documentos", "dicionario"}
+LIMITE_DO_EXCEL = 32_767
+CORTADO = " […] (cortado: o Excel não aceita mais; use CSV ou JSON)"
+_NUMERO = re.compile(r"[+-]?[\d\s().,/-]+")
+
+
 def _celula(v: Any) -> Any:
     if v is None:
         return ""
@@ -45,7 +54,7 @@ def _celula(v: Any) -> Any:
         return "sim" if v else "não"
     if isinstance(v, list):
         if all(not isinstance(x, (dict, list)) for x in v):
-            return "; ".join(str(x) for x in v)
+            return "; ".join(str(_celula(x)) for x in v)
         return json.dumps(v, ensure_ascii=False)
     if isinstance(v, dict):
         return json.dumps(v, ensure_ascii=False)
@@ -71,6 +80,15 @@ def _colunas(no: dict, prefixo: str = "") -> list[tuple[str, ...]]:
     return saida
 
 
+def _listas(no: dict, base: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:
+    for nome, campo in (no.get("properties") or {}).items():
+        if lista_de_objetos(campo):
+            yield (*base, nome)
+            yield from _listas(campo["items"], (*base, nome))
+        elif isinstance(campo, dict) and tipo_de(campo) == "object" and not campo.get("enum"):
+            yield from _listas(campo, (*base, nome))
+
+
 def _titulo(caminho: tuple[str, ...]) -> str:
     if len(caminho) > 1 and e_explicacao(caminho[-2]):
         variavel = caminho[-2][: -len(SUFIXO_DA_EXPLICACAO)]
@@ -87,17 +105,28 @@ def _pegar(no: Any, caminho: tuple[str, ...]) -> Any:
 def tabelas(esquema: dict, registros: list[dict]) -> list[Tabela]:
     """``registros``: um por documento, com ``saida`` (já corrigida) e os metadados."""
     feitas: list[Tabela] = []
+    listas = Counter(caminho[-1] for caminho in _listas(esquema))
 
-    def montar(nome: str, no: dict, linhas: list[tuple[list[Any], Any]], ids: list[str]) -> None:
+    def nome_da_lista(caminho: tuple[str, ...]) -> str:
+        """Só o nome, se basta; ``autor_advogados`` e ``reu_advogados`` se há duas iguais."""
+        if listas[caminho[-1]] > 1:
+            return "_".join(caminho)
+        return f"lista_{caminho[-1]}" if caminho[-1] in FIXAS else caminho[-1]
+
+    def montar(nome: str, no: dict, linhas: list[tuple[list[Any], Any]], ids: list[str],
+               caminho: tuple[str, ...] = ()) -> None:
         colunas = _colunas(no)
+        # variável com o nome de uma coluna nossa, como o "documento" de uma pessoa
+        titulos = [f"{nome}.{x}" if x in ids else x for x in map(_titulo, colunas)]
         if colunas or not ids[2:]:
             feitas.append(
-                (nome, [*ids, *map(_titulo, colunas)],
+                (nome, [*ids, *titulos],
                  [[*i, *(_celula(_pegar(v, c)) for c in colunas)] for i, v in linhas])
             )
-        descer(no, linhas, ids, ())
+        descer(no, linhas, ids, (), caminho)
 
-    def descer(no: dict, linhas: list, ids: list[str], base: tuple[str, ...]) -> None:
+    def descer(no: dict, linhas: list, ids: list[str], base: tuple[str, ...],
+               inteiro: tuple[str, ...]) -> None:
         for campo_nome, campo in (no.get("properties") or {}).items():
             caminho = (*base, campo_nome)
             if lista_de_objetos(campo):
@@ -106,9 +135,11 @@ def tabelas(esquema: dict, registros: list[dict]) -> list[Tabela]:
                     for i, v in linhas
                     for n, item in enumerate(_pegar(v, caminho) or [])
                 ]
-                montar(campo_nome, campo["items"], filhas, [*ids, f"n_{campo_nome}"])
+                daqui = (*inteiro, campo_nome)
+                nome = nome_da_lista(daqui)
+                montar(nome, campo["items"], filhas, [*ids, f"n_{nome}"], daqui)
             elif isinstance(campo, dict) and tipo_de(campo) == "object" and not campo.get("enum"):
-                descer(campo, linhas, ids, caminho)
+                descer(campo, linhas, ids, caminho, (*inteiro, campo_nome))
 
     montar("dados", esquema, [([r["arquivo"], r["documento"]], r.get("saida") or {}) for r in registros],
            ["arquivo", "documento"])
@@ -135,6 +166,19 @@ def _nome_da_aba(nome: str, usados: set[str]) -> str:
     return final
 
 
+def _para_celula(v: str) -> str:
+    v = ILLEGAL_CHARACTERS_RE.sub("", v).encode("utf-8", "ignore").decode()
+    return v if len(v) <= LIMITE_DO_EXCEL else v[: LIMITE_DO_EXCEL - len(CORTADO)] + CORTADO
+
+
+def _sem_formula(v: Any) -> Any:
+    """Aspas simples na frente: o Excel também executa fórmula vinda de CSV. Telefone e
+    número negativo começam igual e são inofensivos, então ficam como estão."""
+    if isinstance(v, str) and v[:1] and v[0] in "=+-@\t\r" and not _NUMERO.fullmatch(v):
+        return f"'{v}"
+    return v
+
+
 def para_excel(esquema: dict, registros: list[dict]) -> bytes:
     livro = Workbook()
     livro.remove(livro.active)
@@ -149,13 +193,14 @@ def para_excel(esquema: dict, registros: list[dict]) -> bytes:
         for linha in linhas:
             # caractere de controle vindo de OCR derruba o openpyxl
             aba.append([
-                ILLEGAL_CHARACTERS_RE.sub("", v)[:32_767] if isinstance(v, str) else v
+                _para_celula(v) if isinstance(v, str) else v
                 for v in linha
             ])
             for celula in aba[aba.max_row]:
                 # texto que começa com "=" veio de um documento, não é fórmula nossa:
                 # sem isto, abrir a planilha executaria o que um PDF mandasse
-                if celula.data_type == "f":
+                # "#N/A" viraria erro
+                if celula.data_type in "fe":
                     celula.data_type = "s"
         aba.freeze_panes = "B2"
         if linhas:
@@ -169,7 +214,7 @@ def para_excel(esquema: dict, registros: list[dict]) -> bytes:
 
 
 def para_csv(esquema: dict, registros: list[dict]) -> bytes:
-    """Um .zip com um CSV por tabela (UTF-8 com BOM, para o Excel abrir certo)."""
+    """Um .zip com um CSV por tabela separado por vírgula, em UTF-8 com BOM (é ele que faz o Excel acertar os acentos)."""
     buf = BytesIO()
     usados: set[str] = set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -178,15 +223,12 @@ def para_csv(esquema: dict, registros: list[dict]) -> bytes:
             escritor = csv.writer(texto)
             escritor.writerow(colunas)
             for linha in linhas:
-                # aspas simples na frente: o Excel também executa fórmula vinda de CSV
-                escritor.writerow([
-                    f"'{v}" if isinstance(v, str) and v[:1] in "=+@\t\r" and v else v for v in linha
-                ])
-            z.writestr(f"{_nome_da_aba(nome, usados)}.csv", "﻿" + texto.getvalue())
+                escritor.writerow([_sem_formula(v) for v in linha])
+            z.writestr(f"{_nome_da_aba(nome, usados)}.csv", "﻿" + texto.getvalue().encode("utf-8", "ignore").decode())
     return buf.getvalue()
 
 
 def para_json(esquema: dict, registros: list[dict]) -> bytes:
     return json.dumps(
         {"dicionario": esquema, "documentos": registros}, ensure_ascii=False, indent=2, default=str
-    ).encode()
+    ).encode("utf-8", "ignore")

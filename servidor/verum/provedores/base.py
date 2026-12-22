@@ -112,7 +112,8 @@ _CREDITO = re.compile(r"insufficient_quota|credit balance|billing|exceeded your 
 def traduzir(e: Exception, nome: str) -> ErroDoProvedor:
     codigo = getattr(e, "status_code", None) or getattr(e, "code", None)
     texto = str(e)
-    curto = re.sub(r"\s+", " ", texto)[:300]
+    # esconder antes de cortar: um pedaço de chave não seria reconhecido depois
+    curto = chaves.esconder(re.sub(r"\s+", " ", texto))[:300]
     tipo_do_erro = type(e).__name__.lower()
     if not isinstance(codigo, int):
         if "timeout" in tipo_do_erro or "timed out" in texto.lower():

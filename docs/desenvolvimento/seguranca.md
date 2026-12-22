@@ -16,8 +16,8 @@ flowchart LR
 | Alguém na mesma rede | A porta é publicada só em `127.0.0.1` |
 | Site malicioso mandando pedidos para `localhost` | Pedidos com `Origin` ou `Sec-Fetch-Site` de fora são recusados |
 | Site que aponta o próprio domínio para `127.0.0.1` | O `Host` precisa ser `localhost` |
-| Script injetado por um documento | Política de conteúdo sem script de fora, e nada do documento vira HTML |
-| PDF que cria fórmula na planilha | Texto que começa com `=` sai como texto |
+| Script injetado por um documento | Política de conteúdo sem script de fora, e nada do documento vira HTML. A exceção é `/api/docs`, que carrega o Swagger da internet e não mostra documentos |
+| PDF que cria fórmula na planilha | Texto que parece fórmula sai como texto. No CSV, com um apóstrofo na frente |
 
 O que isso **não** protege: outro programa ou outra pessoa com acesso ao seu computador. Use a senha do sistema e o disco criptografado.
 
@@ -46,7 +46,7 @@ ssh -L 8321:127.0.0.1:8321 voce@computador-do-verum
 O código de uma regra pode ter sido escrito por um modelo ou vindo de outra pessoa. Há duas barreiras:
 
 1. **Lista do que pode.** O código só passa se cada construção, função e método estiver na lista permitida. `import`, nomes com `__` e acesso a arquivos são recusados.
-2. **Processo separado.** Roda sem variáveis de ambiente, com teto de tempo e de memória e sem poder gravar arquivos.
+2. **Processo separado.** Roda sem variáveis de ambiente, com teto de tempo e de memória e sem poder abrir nenhum arquivo ou conexão.
 
 ## Texto do documento
 

@@ -101,7 +101,8 @@ class SoDaqui:
             motivo = (
                 "Endereço não autorizado. Use http://localhost, ou acrescente este nome em VERUM_HOSTS."
             )
-        elif "origin" in cab and cab["origin"] != f"{scope['scheme']}://{cab.get('host', '')}":
+        # sem comparar http com https: atrás de um proxy, só ele sabe qual dos dois a pessoa usou
+        elif "origin" in cab and cab["origin"].split("://", 1)[-1] != cab.get("host", ""):
             motivo = "Pedido vindo de outro site."
         elif scope["path"].startswith("/api") and cab.get("sec-fetch-site") in ("cross-site", "same-site"):
             motivo = "Pedido vindo de outro site."

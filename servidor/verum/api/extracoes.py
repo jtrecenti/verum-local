@@ -127,7 +127,8 @@ def criar_lote(p: PedidoDeLote) -> dict:
                 409, f"Falta a chave de {provedores.NOMES[prefs['provedor']]}. Configure em Configurações."
             )
         if not docs:
-            raise HTTPException(409, "Não há documentos para extrair nesta seleção.")
+            raise HTTPException(409, "Não há documentos para extrair nesta seleção. Os já extraídos, mesmo com um dicionário "
+                                "anterior, só são refeitos se você pedir (na tela, marque-os; no terminal, --todos).")
         lote = Lote(tema_id=p.tema_id, dicionario_id=d.id, provedor=prefs["provedor"],
                     modelo=prefs["modelo"], esforco=prefs["esforco"])
         s.add(lote)
@@ -191,10 +192,12 @@ def ver_fila() -> dict:
             select(Tarefa.tipo, Tarefa.estado, func.count()).where(Tarefa.estado.in_(ABERTAS))
             .group_by(Tarefa.tipo, Tarefa.estado)
         ).all()
+        com_erro = s.scalar(
+            select(func.count()).select_from(Documento).where(Documento.situacao_texto == "erro"))
     saida = {"texto": {"pendente": 0, "rodando": 0}, "extracao": {"pendente": 0, "rodando": 0}}
     for tipo, estado, n in contas:
         saida[tipo][estado] = n
-    return saida | {"parada": not contas}
+    return saida | {"parada": not contas, "documentos_com_erro": com_erro}
 
 
 # --------------------------------------------------------------------------- #

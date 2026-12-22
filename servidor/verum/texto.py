@@ -23,6 +23,8 @@ from verum.config import config, nucleos
 
 MINIMO_POR_PAGINA = 40
 """Letras e números. Menos que isso costuma ser só o carimbo eletrônico numa digitalização."""
+PAGINAS_MAXIMAS = 20_000
+"""Um arquivo estragado pode dizer que tem um milhão."""
 PONTOS_POR_POLEGADA = 300
 LADO_MAXIMO = 5_000
 
@@ -32,6 +34,10 @@ _pdfium = threading.Lock()
 
 class PdfRuim(ValueError):
     pass
+
+
+class PaginaRuim(PdfRuim):
+    """Só esta página não abre. O resto do documento serve."""
 
 
 @dataclass(frozen=True)
@@ -57,16 +63,25 @@ def _aberto(arquivo: Path) -> Iterator[pdfium.PdfDocument]:
         doc.close()
 
 
+def _pagina(doc: pdfium.PdfDocument, i: int) -> pdfium.PdfPage:
+    try:
+        return doc[i]
+    except pdfium.PdfiumError as e:
+        raise PaginaRuim(f"A página {i + 1} está danificada e não abre.") from e
+
+
 def contar_paginas(arquivo: Path) -> int:
     with _pdfium, _aberto(arquivo) as doc:
         if not len(doc):
             raise PdfRuim("O PDF não tem nenhuma página.")
+        if len(doc) > PAGINAS_MAXIMAS:
+            raise PdfRuim(f"O PDF diz ter {len(doc)} páginas. Ele está danificado, ou precisa ser dividido.")
         return len(doc)
 
 
 def _nativo(arquivo: Path, i: int) -> str:
     with _pdfium, _aberto(arquivo) as doc:
-        pagina = doc[i]
+        pagina = _pagina(doc, i)
         texto = pagina.get_textpage().get_text_bounded()
     return texto.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").strip()
 
@@ -76,7 +91,7 @@ def desenhar(arquivo: Path, i: int, *, largura: int | None = None) -> bytes:
     with _pdfium, _aberto(arquivo) as doc:
         if not 0 <= i < len(doc):
             raise IndexError("página inexistente")
-        pagina = doc[i]
+        pagina = _pagina(doc, i)
         w, h = pagina.get_size()
         escala = largura / w if largura else PONTOS_POR_POLEGADA / 72
         # página gigante (planta, foto mal digitalizada) comeria a memória toda
@@ -99,7 +114,7 @@ def onde(arquivo: Path, i: int, trecho: str) -> list[dict[str, float]]:
     with _pdfium, _aberto(arquivo) as doc:
         if not 0 <= i < len(doc):
             return []
-        pagina = doc[i]
+        pagina = _pagina(doc, i)
         w, h = pagina.get_size()
         tp = pagina.get_textpage()
         letras, posicoes = [], []
@@ -156,8 +171,12 @@ def ler(
     total = contar_paginas(arquivo)
     paginas: list[str] = []
     para_ocr: list[int] = []
+    ruins: set[int] = set()
     for i in range(total):
-        nativo = "" if forcar_ocr else _nativo(arquivo, i)
+        try:
+            nativo = "" if forcar_ocr else _nativo(arquivo, i)
+        except PaginaRuim:
+            nativo = ""
         paginas.append(nativo)
         if not _presta(nativo):
             para_ocr.append(i)
@@ -165,7 +184,12 @@ def ler(
     def uma(i: int) -> tuple[int, str]:
         if parar():
             raise InterruptedError
-        return i, ocr(desenhar(arquivo, i))
+        try:
+            imagem = desenhar(arquivo, i)
+        except PaginaRuim:
+            ruins.add(i)
+            return i, ""
+        return i, ocr(imagem)
 
     lidas = 0
     if para_ocr:
@@ -178,6 +202,8 @@ def ler(
                     lidas += 1
     if not any(p.strip() for p in paginas):
         raise PdfRuim("Não encontrei nenhum texto neste PDF, nem com reconhecimento de imagem.")
+    for i in ruins:  # quem lê precisa saber que falta um pedaço
+        paginas[i] = "(página danificada no arquivo, não foi lida)"
     # se o próprio documento trouxer "[página 3]" escrito, não pode passar por marcador nosso
     limpas = (re.sub(r"\[página (\d+)\]", r"(página \1)", p) for p in paginas)
     texto = "\n\n".join(f"[página {i}]\n{p}" for i, p in enumerate(limpas, 1))
