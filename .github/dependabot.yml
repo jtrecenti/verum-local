@@ -2,7 +2,8 @@ version: 2
 updates:
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly }, groups: { actions: { patterns: ["*"] } } }
   - { package-ecosystem: uv, directory: /servidor, schedule: { interval: monthly }, groups: { python: { patterns: ["*"] } } }
-  - { package-ecosystem: npm, directory: /interface, schedule: { interval: monthly }, groups: { npm: { patterns: ["*"] } } }
+  # o typescript-eslint costuma demorar a aceitar uma versão nova do TypeScript, e o Dependabot para no erro
+  - { package-ecosystem: npm, directory: /interface, schedule: { interval: monthly }, groups: { npm: { patterns: ["*"] } }, ignore: [{ dependency-name: typescript, update-types: ["version-update:semver-major"] }] }
   # versão nova de Python e de Node se escolhe à mão; aqui só entra conserto
   - package-ecosystem: docker
     directory: /
