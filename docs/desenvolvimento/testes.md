@@ -38,6 +38,7 @@ Os testes usam o Chromium pelo [Playwright](https://playwright.dev). Um erro de 
 - envio, recusa, repetição e arrastar;
 - chave que não vaza e modelo local, com um servidor falso no lugar do Ollama;
 - cópia, exclusão e restauração;
+- o que a pessoa digitou não se perde com servidor lento, queda do servidor ou clique errado;
 - acessibilidade WCAG 2.1 AA em todas as telas, com o [axe](https://github.com/dequelabs/axe-core);
 - telas no tamanho de celular;
 - outro site tentando alcançar o Verum.

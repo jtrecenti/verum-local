@@ -85,7 +85,9 @@ sequenceDiagram
     end
 ```
 
-Os dados que estavam lá vão para `copias/antes-de-restaurar-…`. Essa pasta tem os PDFs e ocupa espaço: apague quando tiver certeza de que não precisa dela.
+Os dados que estavam lá vão para `copias/antes-de-restaurar-…`. As extrações que estavam na fila da cópia não recomeçam sozinhas, para não gastar sem você pedir. O gasto do mês continua valendo.
+
+A pasta `antes-de-restaurar-…` tem os PDFs e ocupa espaço: apague quando tiver certeza de que não precisa dela.
 
 ## Mudar de computador
 
@@ -105,7 +107,9 @@ Só um Verum por vez usa a pasta. O segundo se recusa a ligar.
 ## O que o Verum faz para não perder nada
 
 - Um arquivo só aparece com o nome final quando está inteiro no disco. Falta de luz não deixa PDF pela metade.
+- Se a luz cair no meio de uma restauração, ela é desfeita ao ligar, e tudo volta a ser como era antes.
 - Ao ligar, o banco é conferido. Se estiver corrompido, a última cópia boa entra no lugar, o arquivo ruim é guardado e um aviso aparece na tela.
+- Cada cópia automática é conferida antes de entrar na lista. Um banco com defeito não empurra as cópias boas para fora.
 - Documento excluído fica 30 dias em `lixeira`. Voltar a uma cópia do banco traz o PDF junto.
 - Dados gravados por uma versão mais nova do programa não são abertos por uma antiga.
 - Sem pasta montada em `/dados`, um aviso vermelho aparece em todas as telas.

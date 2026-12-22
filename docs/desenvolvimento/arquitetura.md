@@ -92,6 +92,10 @@ erDiagram
         json saida "como o modelo respondeu"
         float custo_usd "nulo se o preço é desconhecido"
     }
+    GASTO {
+        float custo_usd "uma linha por resposta paga"
+        string uso "extração ou assistente"
+    }
     AVALIACAO {
         string caminho "vitimas[0].nome"
         string resultado

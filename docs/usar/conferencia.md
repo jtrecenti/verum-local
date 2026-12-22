@@ -28,6 +28,8 @@ A função recebe os dados do documento, já com as suas correções. Ela devolv
 
 O código roda [isolado](../desenvolvimento/seguranca.md#regras-de-conferencia): sem acesso a arquivos, rede ou chaves.
 
+Uma regra que falha ao rodar aparece como erro e não conta como "nenhuma contradição".
+
 Uma acusação pode ser erro da extração ou do próprio processo. Abra o documento para decidir.
 
 ## Exportar
@@ -37,5 +39,7 @@ Uma acusação pode ser erro da extração ou do próprio processo. Abra o docum
 | Excel | Aba `dados`, com uma linha por documento, e uma aba para cada lista. As abas `documentos` e `dicionario` contam o modelo, o custo e o que cada coluna quer dizer |
 | CSV | As mesmas tabelas em arquivos `.csv`, dentro de um `.zip` |
 | JSON | A estrutura completa, para programas |
+
+A coluna `documento` é o identificador do arquivo. Use-a para juntar as abas, porque dois arquivos podem ter o mesmo nome.
 
 Os valores que você corrigiu entram no lugar dos originais. Marque **Só documentos com a revisão completa** para deixar os outros de fora.

@@ -56,13 +56,15 @@ Preços em dólares por milhão de tokens, conferidos em **22/12/2026** nas pág
 | Gemini 3.8 Flash | 0,75 | 3,75 | Dobra em 01/01/2027 |
 | Gemini 4 Hydrogen | 1,50 | 7,50 | |
 
-Qualquer outro modelo do provedor funciona: digite o nome dele. Se o Verum não souber o preço, informe em **Corrigir preço ou janela**. Sem preço, o custo não aparece e o teto não funciona.
+Qualquer outro modelo do provedor funciona: digite o nome dele. Se o Verum não souber o preço, informe os dois preços em **Corrigir preço ou janela**. Deixe os dois em branco para voltar ao preço da tabela. Sem preço, o custo não aparece e o teto não funciona.
 
 **Por onde começar:** teste um modelo barato em alguns documentos e revise. Suba de modelo só se o acerto não bastar. O Painel compara os modelos lado a lado.
 
 ## Teto mensal
 
 O teto começa em US$ 10 por mês e fica em **Limites**. Antes de cada documento, o Verum soma o gasto do mês e para se o teto foi atingido. O que já estava com o modelo nessa hora termina, então o gasto pode passar um pouco.
+
+Tudo que o provedor cobra entra na soma: extrações, respostas inválidas, dicionários e regras montados com IA. Excluir um documento não diminui o gasto.
 
 O teto só vê os gastos feitos pelo Verum. Mantenha também o limite no painel do provedor.
 

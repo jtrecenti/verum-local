@@ -35,6 +35,8 @@ O Verum procura o trecho no documento. Se ele não existir, ou estiver em outra 
 
 Salvar cria uma versão nova. Nenhuma é alterada depois, então sempre dá para saber qual dicionário gerou cada dado. Em **Versões** você compara duas e volta para uma anterior.
 
+Sair da tela com alterações não salvas pede confirmação. Uma variável excluída por engano volta com **Desfazer**, enquanto você não fizer outra mudança.
+
 ## JSON
 
 Por baixo, o dicionário é um [JSON Schema](https://json-schema.org/) comum. Dá para editar no botão **JSON**, pela [linha de comando](../referencia/cli.md) ou pela [API](../referencia/api.md).
@@ -82,4 +84,5 @@ Por baixo, o dicionário é um [JSON Schema](https://json-schema.org/) comum. D�
 - Os nomes usam letras minúsculas, números e `_`, começando por letra.
 - `title` é o nome que aparece na tela. `description` é a instrução.
 - O sufixo `__explicacao` pede a página e o trecho.
+- O que a tela não mostra, como `format` ou `minItems`, é mantido.
 - Os níveis de aninhamento vão até seis.

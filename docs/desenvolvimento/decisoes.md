@@ -30,6 +30,10 @@ Toda transação que grava começa com `BEGIN IMMEDIATE`, atrás de uma trava do
 
 O arquivo `.trava` é travado com `flock` ao ligar. Dois processos na mesma pasta repetiriam tarefas e gastariam em dobro.
 
+### Restauração com bilhete
+
+Trocar o banco e os PDFs são vários passos, e a luz pode cair entre eles. Antes do primeiro, o Verum grava um bilhete dizendo para onde foi cada coisa. Se o bilhete ainda existir ao ligar, a troca é desfeita.
+
 ### Arquivo só aparece quando está inteiro
 
 Todo arquivo é gravado com nome temporário, sincronizado com o disco e só então renomeado.
@@ -57,6 +61,10 @@ O risco é pagar duas vezes por uma chamada interrompida. É pequeno, e a altern
 ### Erro do provedor tem tipo
 
 "Espere", "a chave não presta" e "este documento não dá" pedem reações diferentes. Cada provedor traduz os próprios erros para esses tipos em `provedores/base.py`.
+
+### Livro de gastos separado
+
+Cada resposta paga vira uma linha em `gastos`. Somar as extrações erraria para menos: resposta inválida também é cobrada, e excluir um documento não devolve o dinheiro. Voltar a uma cópia antiga leva junto os gastos atuais.
 
 ## Extração
 

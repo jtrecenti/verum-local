@@ -2,7 +2,7 @@
 
 ## Enviar documentos
 
-Arraste os PDFs para a tela **Documentos**. Para muitos arquivos, copie para `verum-dados/entrada` e clique em **Importar da pasta**.
+Arraste os PDFs para a tela **Documentos**. Para muitos arquivos, copie para `verum-dados/entrada` e clique em **Importar da pasta**. Subpastas também são lidas, e o nome delas vai na frente: `proc1/sentenca.pdf` vira `proc1 - sentenca.pdf`.
 
 - Cada arquivo pode ter até 500 MB.
 - PDF repetido no mesmo tema é recusado, mesmo com outro nome.
@@ -63,4 +63,5 @@ Quando algo dá errado, o que acontece depende do motivo:
 | Chave recusada ou sem saldo | Para a extração inteira e avisa |
 | Teto mensal atingido | Para antes do próximo documento |
 | Dicionário complexo demais para o provedor | Divide o dicionário e lê o documento mais de uma vez |
+| Resposta fora do formato | Tenta mais uma vez e marca o documento com erro. As duas são cobradas |
 | Erro só naquele documento | Marca o documento e segue |
