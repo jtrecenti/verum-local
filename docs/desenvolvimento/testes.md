@@ -29,6 +29,18 @@ Os dois últimos usam a imagem de verdade, com pastas temporárias. Nunca tocam 
 
 "Igual" compara documentos, valores, revisões e a soma de cada PDF.
 
+## O teste do caos
+
+```bash
+cd servidor && uv run python testes/caos.py --voltas 60 --semente 1
+```
+
+Uma pessoa imaginária envia, revisa, exclui, copia e restaura, em ordem sorteada. Em momentos também sorteados, o servidor é morto com `kill -9`. Ao ligar de novo, tudo que ele tinha confirmado precisa estar lá, com cada PDF igual byte a byte. O que estava no ar pode ter acontecido ou não, mas nunca pela metade.
+
+Rode com outra semente quando mexer em cópias, fila ou arquivos. Não faz parte da integração contínua, porque demora e o resultado depende do acaso. O defeito que ele achar vira um teste comum.
+
+Matar o processo não é o mesmo que faltar luz: o sistema operacional continua gravando o que recebeu. Para a falta de luz, a proteção é o `fsync` antes de cada troca de nome.
+
 ## No navegador
 
 Os testes usam o Chromium pelo [Playwright](https://playwright.dev). Um erro de JavaScript em qualquer página reprova o teste. Eles cobrem:

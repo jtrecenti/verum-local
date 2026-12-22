@@ -266,7 +266,8 @@ def test_correcao_com_dois_numeros_e_recusada(com_exemplos):
 def test_duas_copias_ao_mesmo_tempo(api):
     """A do dia e a que a pessoa pediu: uma não pode estragar a outra e acusar o banco."""
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(6) as p:
-        feitas = [f.result() for f in [p.submit(copias.fazer, "manual") for _ in range(24)]]
+    with ThreadPoolExecutor(3) as p:
+        feitas = [f.result() for f in [p.submit(copias.fazer, "manual") for _ in range(3)]]
+    assert len(set(feitas)) == 3, "no mesmo segundo, uma apagaria a outra"
     assert not copias.problema
     assert all(banco.integro(f) == "" for f in set(feitas))

@@ -110,7 +110,7 @@ Só um Verum por vez usa a pasta. O segundo se recusa a ligar.
 - Se a luz cair no meio de uma restauração, ela é desfeita ao ligar, e tudo volta a ser como era antes.
 - Ao ligar, o banco é conferido. Se estiver corrompido ou tiver sumido, a última cópia boa entra no lugar, o arquivo ruim é guardado e um aviso aparece na tela.
 - Cada cópia automática é conferida antes de entrar na lista. Um banco com defeito não empurra as cópias boas para fora.
-- Documento excluído fica 30 dias em `lixeira`. Voltar a uma cópia do banco traz o PDF junto.
+- Documento excluído fica 30 dias em `lixeira`. Voltar a uma cópia do banco traz o PDF junto, da lixeira ou de `copias/antes-de-restaurar-…`.
 - Dados gravados por uma versão mais nova do programa não são abertos por uma antiga.
 - Sem pasta montada em `/dados`, um aviso vermelho aparece em todas as telas.
 

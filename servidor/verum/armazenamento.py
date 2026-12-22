@@ -78,7 +78,10 @@ def preparar() -> None:
         gravar(leia_me, LEIA_ME.encode())
     # sobra de envio interrompido: nunca chegou a ter nome final
     for resto in pasta("documentos").glob(".chegando-*"):
-        resto.unlink(missing_ok=True)
+        if resto.is_dir():
+            shutil.rmtree(resto, ignore_errors=True)
+        else:
+            resto.unlink(missing_ok=True)
     esvaziar_lixeira()
 
 
@@ -202,13 +205,30 @@ def esvaziar_lixeira(dias: int = DIAS_NA_LIXEIRA) -> None:
 def recuperar_da_lixeira(ids: Iterable[str]) -> list[str]:
     """Traz de volta os arquivos de documentos que o banco conhece e sumiram da pasta.
 
-    Acontece ao restaurar uma cópia do banco feita antes de uma exclusão.
+    Acontece ao voltar a uma cópia do banco feita antes de uma exclusão, ou antes de uma
+    restauração completa, que guarda a pasta inteira em ``copias/antes-de-restaurar-…``.
     """
     voltaram = []
+    guardados = sorted(pasta("copias").glob("antes-de-restaurar-*/documentos"), reverse=True)
     for id_ in ids:
         origem, destino = pasta("lixeira") / id_, pasta_do_documento(id_)
         if not destino.exists() and origem.exists():
             origem.replace(destino)
+            voltaram.append(id_)
+        elif not destino.exists() and (g := next((g / id_ for g in guardados if (g / id_).exists()), None)):
+            # copiado, e não movido: aquela pasta também é uma cópia de segurança, e fica inteira
+            chegando = pasta("documentos") / f".chegando-{os.urandom(6).hex()}"
+            try:
+                exigir_espaco(tamanho_da_pasta(g))
+                shutil.copytree(g, chegando)
+            except (ArquivoRecusado, OSError) as e:
+                # o diagnóstico aponta os que ficaram sem PDF; ligar é mais importante
+                log.error("não consegui trazer de volta o PDF de %s: %s", id_, e)
+                shutil.rmtree(chegando, ignore_errors=True)
+                continue
+            for p in chegando.iterdir():
+                sincronizar_pasta(p)
+            chegando.replace(destino)
             voltaram.append(id_)
     return voltaram
 
