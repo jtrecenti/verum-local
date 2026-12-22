@@ -142,7 +142,7 @@ def listar(
         q = select(Documento).where(Documento.tema_id == tema_id)
         if busca:
             q = q.where(Documento.nome.icontains(busca, autoescape=True))
-        docs = list(s.scalars(q.order_by(Documento.criado_em.desc(), Documento.nome)))
+        docs = list(s.scalars(q.order_by(Documento.nome, Documento.criado_em)))
         extras = situacoes(s, docs)
         contagem: dict[str, int] = {}
         for x in extras.values():

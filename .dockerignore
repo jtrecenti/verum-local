@@ -1,0 +1,15 @@
+*
+!servidor
+!interface
+!scripts/verum-no-docker.sh
+!LICENSE
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+servidor/testes
+interface/e2e
+interface/test-results
+interface/playwright-report

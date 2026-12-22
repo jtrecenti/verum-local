@@ -11,6 +11,8 @@ test-results/
 playwright-report/
 .env
 .verum-segredos/
-verum-dados/
+/verum-dados/*
+!/verum-dados/.gitkeep
+servidor/verum-dados/
 *.db
 *.db-journal

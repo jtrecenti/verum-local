@@ -62,7 +62,7 @@ def painel(id_: int, dicionario_id: int | None = None) -> dict:
             celulas: dict[str, str] = {}
             for x in achatar(e.dicionario.esquema, e.saida):
                 v = por_variavel.setdefault(
-                    x["chave"], {"total": 0, "preenchidas": 0, "correto": 0, "parcial": 0, "incorreto": 0}
+                    x["chave"], {"titulo": x["titulo"], "total": 0, "preenchidas": 0, "correto": 0, "parcial": 0, "incorreto": 0}
                 )
                 v["total"] += 1
                 cheia = x["valor"] not in (None, "", [])

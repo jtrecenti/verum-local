@@ -55,7 +55,7 @@ def achatar(esquema: dict, saida: dict | None) -> list[dict]:
     """As variáveis do documento, na ordem do dicionário."""
     linhas: list[dict] = []
 
-    def andar(no: dict, valores: Any, caminho: str, chave: str, grupo: str) -> None:
+    def andar(no: dict, valores: Any, caminho: str, chave: str, grupo: str, titulo: str) -> None:
         valores = valores if isinstance(valores, dict) else {}
         for nome, campo in (no.get("properties") or {}).items():
             if e_explicacao(nome) or not isinstance(campo, dict):
@@ -63,10 +63,12 @@ def achatar(esquema: dict, saida: dict | None) -> list[dict]:
             v = valores.get(nome)
             c, k = f"{caminho}{nome}", f"{chave}{nome}"
             if tipo_de(campo) == "object" and not campo.get("enum"):
-                andar(campo, v, f"{c}.", f"{k}.", c)
+                andar(campo, v, f"{c}.", f"{k}.", c, campo.get("title") or "")
             elif lista_de_objetos(campo):
                 for i, item in enumerate(v if isinstance(v, list) else []):
-                    andar(campo["items"], item, f"{c}[{i}].", f"{k}[].", f"{c}[{i}]")
+                    um = campo["items"].get("title") or campo.get("title")
+                    andar(campo["items"], item, f"{c}[{i}].", f"{k}[].", f"{c}[{i}]",
+                          f"{um} {i + 1}" if um else "")
             else:
                 itens = campo.get("items") if tipo_de(campo) == "array" else None
                 linhas.append(
@@ -74,7 +76,9 @@ def achatar(esquema: dict, saida: dict | None) -> list[dict]:
                         "caminho": c,
                         "chave": k,
                         "grupo": grupo,
+                        "grupo_titulo": titulo,
                         "variavel": nome,
+                        "titulo": campo.get("title") or "",
                         "tipo": "enum" if campo.get("enum") else tipo_de(campo),
                         "opcoes": [
                             o for o in (campo.get("enum") or (itens or {}).get("enum") or []) if o
@@ -85,7 +89,7 @@ def achatar(esquema: dict, saida: dict | None) -> list[dict]:
                     }
                 )
 
-    andar(esquema or {}, saida or {}, "", "", "")
+    andar(esquema or {}, saida or {}, "", "", "", "")
     return linhas
 
 
