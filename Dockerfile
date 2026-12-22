@@ -7,7 +7,7 @@ RUN npm ci --no-audit --no-fund
 COPY interface/ ./
 RUN npm run build
 
-FROM python:3.12-slim AS servidor
+FROM python:3.15-slim AS servidor
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app/servidor
@@ -16,7 +16,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY servidor/verum ./verum
 RUN uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-por tini tzdata \
  && rm -rf /var/lib/apt/lists/*
