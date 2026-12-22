@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 import tempfile
 import threading
+import time
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -50,6 +51,13 @@ def _marca() -> str:
     return datetime.now().strftime("%Y-%m-%d-%H%M%S")
 
 
+def _nome_livre(modelo: str) -> Path:
+    """O nome leva o segundo. Duas cópias no mesmo segundo se apagariam: a outra espera."""
+    while (p := armazenamento.pasta("copias") / modelo.format(_marca())).exists():
+        time.sleep(0.1)
+    return p
+
+
 # --------------------------------------------------------------------------- #
 # Automáticas
 # --------------------------------------------------------------------------- #
@@ -73,7 +81,7 @@ def fazer(motivo: str = "diaria", *, conferir: bool = True) -> Path:
 
 def _fazer(motivo: str, conferir: bool) -> Path:
     global problema
-    destino = armazenamento.pasta("copias") / f"verum-{_marca()}-{motivo}.db"
+    destino = _nome_livre(f"verum-{{}}-{motivo}.db")
     nova = destino.with_name(".conferindo.db")
     try:
         banco.copiar(banco.caminho(), nova)
@@ -300,7 +308,7 @@ def restaurar_completa(arquivo: BinaryIO) -> dict:
         _conferir_banco(novo)
         banco.migrar(novo)
         (trabalho / "documentos").mkdir(exist_ok=True)
-        guarda = armazenamento.pasta("copias") / f"antes-de-restaurar-{_marca()}"
+        guarda = _nome_livre("antes-de-restaurar-{}")
         with banco.portao.fechar(), _ou_segue_como_estava():
             _preparar_para_voltar(novo)
             guarda.mkdir()

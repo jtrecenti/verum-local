@@ -220,3 +220,19 @@ def test_a_revisao_enxerga_todos_os_documentos(com_exemplos):
                            modelo="demonstracao", saida=original.saida, total_variaveis=21))
     ordem = api.get(f"/api/temas/{tema}/revisao").json()
     assert len(ordem) == 1105 and ordem[0]["situacao"] == "extraido"
+
+
+def test_voltar_a_copia_automatica_depois_de_restaurar_a_completa_traz_os_pdfs(com_exemplos):
+    """Achado por testes/caos.py: os PDFs estavam em copias/antes-de-restaurar-… e ninguém olhava lá."""
+    api, tema = com_exemplos
+    antiga = api.get("/api/armazenamento/copia.zip").content
+    pdf = (config().dados / "documentos" / _docs(api, tema)["itens"][0]["id"])
+    novo = api.post("/api/documentos", data={"tema_id": tema}, files={
+        "arquivos": ("novo.pdf", next(pdf.glob("*.pdf")).read_bytes() + b"\n%outro\n")}).json()[0]["id"]
+    esperar(api)
+    recente = api.post("/api/armazenamento/copias").json()["nome"]
+    assert api.post("/api/armazenamento/restaurar", files={"arquivo": ("c.zip", antiga)}).status_code == 200
+    assert armazenamento.pdf(novo) is None
+    r = api.post(f"/api/armazenamento/copias/{recente}/restaurar").json()
+    assert r["recuperados"] == [novo] and armazenamento.pdf(novo)
+    assert len(list(config().dados.glob(f"copias/antes-de-restaurar-*/documentos/{novo}/*.pdf"))) == 1
