@@ -72,15 +72,15 @@ export function Regras() {
   const ordem = [...regras.data].sort((a, b) => (resultado.get(b.id)?.achados.length ?? 0) - (resultado.get(a.id)?.achados.length ?? 0));
   return (
     <>
-      <Cabecalho titulo="Conferência" descricao="Regras que procuram contradições nos dados extraídos, como uma denúncia anterior ao crime.">
-        <Botao estilo="principal" onClick={nova}><Plus className="size-4" aria-hidden />Nova regra</Botao>
+      <Cabecalho titulo="Inconsistências" descricao="Regras que procuram contradições nos dados extraídos, como uma denúncia anterior ao crime.">
+        <Botao data-passeio="nova-regra" estilo="principal" onClick={nova}><Plus className="size-4" aria-hidden />Nova regra</Botao>
       </Cabecalho>
       <Erro erro={inc.error ?? ligar.error ?? apagar.error} />
       {!regras.data.length ? <Vazio titulo="Nenhuma regra ainda"><p>Escreva em português o que não pode acontecer nos seus dados. A IA transforma em regra.</p><Botao estilo="principal" onClick={nova}>Criar a primeira</Botao></Vazio> : <>
         {comErro > 0 && <Aviso className="mb-3" tom="erro" titulo={`${plural(comErro, "regra não rodou", "regras não rodaram")}`}>O resultado abaixo não conta com {comErro === 1 ? "ela" : "elas"}. Edite para corrigir.</Aviso>}
         {inc.data && comErro < inc.data.regras.length && <Aviso className="mb-5" tom={inc.data.total ? "aviso" : "certo"} titulo={inc.data.total ? `${plural(inc.data.total, "possível contradição", "possíveis contradições")} em ${plural(inc.data.documentos, "documento", "documentos")}` : `Nenhuma contradição em ${plural(inc.data.documentos, "documento", "documentos")}`}>
           {inc.data.total > 0 && "Abra o documento para decidir se o erro é da extração ou do próprio processo."}</Aviso>}
-        <ul className="space-y-3">{ordem.map((r) => {
+        <ul data-passeio="resultado" className="space-y-3">{ordem.map((r) => {
           const x = resultado.get(r.id);
           return (
             <li key={r.id} className={`cartao p-5 ${r.ativa ? "" : "opacity-65"}`}>

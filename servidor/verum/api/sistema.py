@@ -23,6 +23,7 @@ from verum import (
     copias,
     exemplos,
     gastos,
+    precos,
     preferencias,
     provedores,
 )
@@ -82,6 +83,20 @@ def ver_configuracoes() -> dict:
             for p, nome in provedores.NOMES.items()
         ],
         "precos_conferidos_em": catalogo.CONFERIDO_EM,
+    }
+
+
+@rotas.get("/precos")
+def ver_preco(provedor: str, modelo: str) -> dict:
+    """Preço e janela de um modelo. Se for desconhecido, procura nas tabelas públicas."""
+    conhecido = catalogo.modelo(provedor, modelo)
+    achado = None if conhecido else precos.garantir(provedor, modelo)
+    f = catalogo.faixa(provedor, modelo, 0)
+    return {
+        "entrada_usd": f.entrada if f else None, "saida_usd": f.saida if f else None,
+        "janela": catalogo.janela(provedor, modelo),
+        "fonte": "oficial" if conhecido else achado["fonte"] if achado else "",
+        "conferido_em": catalogo.CONFERIDO_EM if conhecido else precos.conferido_em() if achado else "",
     }
 
 

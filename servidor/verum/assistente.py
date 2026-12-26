@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from verum import armazenamento, banco, gastos, preferencias, provedores, regras
+from verum import armazenamento, banco, catalogo, gastos, precos, preferencias, provedores, regras
 from verum.nucleo import esquema, instrucoes
 from verum.provedores import ErroDoProvedor, Pedido
 
@@ -50,6 +50,9 @@ ESQUEMA_DA_REGRA = {
 def _chamar(sistema: str, mensagem: str, formato: dict, uso: str) -> dict:
     with banco.ler() as s:
         p = preferencias.todas(s)
+    if not catalogo.modelo(p["provedor"], p["modelo"]):
+        precos.garantir(p["provedor"], p["modelo"])
+    with banco.ler() as s:
         teto = gastos.teto_atingido(s, p["provedor"], p["modelo"])
     if not p["provedor"] or p["provedor"] == "demo":
         raise HTTPException(

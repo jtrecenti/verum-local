@@ -12,6 +12,10 @@ test("acessibilidade de todas as telas (WCAG 2.1 AA)", async ({ page, request })
     await page.waitForLoadState("networkidle");
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect.soft(violations.map((v) => `${tela} ${v.id}: ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
+    await page.getByRole("button", { name: "Tutorial desta tela" }).click();
+    await page.waitForTimeout(300);
+    const aberto = await new AxeBuilder({ page }).include('[data-testid="passeio"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect.soft(aberto.violations.map((v) => `tutorial em ${tela} ${v.id}: ${v.nodes[0]?.failureSummary}`)).toEqual([]);
   }
 });
 

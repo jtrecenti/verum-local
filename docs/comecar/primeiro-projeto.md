@@ -3,10 +3,14 @@
 ## Com os exemplos, sem gastar nada
 
 1. Abra <http://localhost:8321> e clique em **Carregar exemplos**.
-2. Quando os cinco documentos estiverem **Prontos para extrair**, clique em **Extrair dados** e confirme.
+2. Quando os cinco documentos estiverem **Prontos para extrair**, clique em **Extrair dados** e confirme. Eles passam a **Processado**: os dados já podem ser exportados.
 3. Clique em um documento para revisar.
-4. Abra **Conferência**. Uma regra acusa um documento em que a denúncia é anterior ao crime.
+4. Abra **Inconsistências**. Uma regra acusa um documento em que a denúncia é anterior ao crime.
 5. Em **Exportar**, baixe a planilha.
+
+O botão **?**, no canto inferior direito, abre um tutorial da tela em que você está.
+
+![Tutorial da tela Documentos, com uma parte em destaque](../imagens/tutorial.png)
 
 !!! warning "A demonstração não é IA"
     O modelo `demonstracao` é um programa simples que só entende esses exemplos. Ele serve para conhecer as telas, não para avaliar qualidade.

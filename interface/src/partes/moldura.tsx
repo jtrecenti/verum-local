@@ -6,7 +6,9 @@ import { api, type Configuracoes, servidor, type Tema } from "@/lib/api";
 import { limparFalha, useFalhas } from "@/lib/falhas";
 import { usd } from "@/lib/formato";
 import { Aviso, Botao } from "@/partes/basicos";
+import { passeioDe } from "@/lib/passeio";
 import { NovoTema } from "@/partes/novo-tema";
+import { Passeio } from "@/partes/passeio";
 
 function Item({ para, icone: Icone, children, fim }: { para: string; icone: LucideIcon; children: string; fim?: boolean }) {
   return (
@@ -53,6 +55,7 @@ export function Moldura() {
   useEffect(() => { if (tema) localStorage.setItem("verum-tema", tema); }, [tema]);
   const base = atual ? `/temas/${atual.id}` : "";
   const c = config.data;
+  const passeio = passeioDe(local.pathname);
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -60,13 +63,13 @@ export function Moldura() {
       <aside className="flex flex-col bg-marinho text-white lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0">
         <div className="flex items-center justify-between px-5 py-4 lg:pt-6">
           <Link to="/" className="flex items-center gap-2.5 font-titulo text-xl tracking-wide">
-            <img src="/icone.svg" alt="" className="size-8 rounded-md ring-1 ring-white/25" />Verum <span className="font-light text-azul-300">Local</span>
+            <img src="/icone.svg" alt="" className="size-8 rounded-md ring-1 ring-white/25" />Verum <span className="font-light text-azul-300">AI</span>
           </Link>
           <button type="button" className="rounded p-1.5 lg:hidden" aria-expanded={aberto} aria-controls="menu" aria-label="Menu" onClick={() => setAberto(!aberto)}><Menu /></button>
         </div>
         <div id="menu" className={`${aberto ? "flex" : "hidden"} min-h-0 flex-1 flex-col px-3 pb-4 lg:flex`} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setAberto(false); }}>
           {!!temas.data?.length && (
-            <div className="mb-4 px-1">
+            <div className="mb-4 px-1" data-passeio="tema">
               <label htmlFor="tema" className="mb-1 block text-sm text-[#b5c8d9]">Tema</label>
               <div className="flex gap-1.5">
                 <select id="tema" value={atual?.id} onChange={(e) => ir(`/temas/${e.target.value}/documentos`)}
@@ -83,7 +86,7 @@ export function Moldura() {
               <Item para={`${base}/dicionario`} icone={BookOpenText}>Dicionário</Item>
               <Item para={`${base}/documentos`} icone={FileStack}>Documentos</Item>
               <Item para={`${base}/revisao`} icone={ClipboardCheck}>Revisão</Item>
-              <Item para={`${base}/regras`} icone={ListChecks}>Conferência</Item>
+              <Item para={`${base}/regras`} icone={ListChecks}>Inconsistências</Item>
               <Item para={`${base}/exportar`} icone={Download}>Exportar</Item>
               <hr className="my-3 border-white/15" />
             </>}
@@ -98,7 +101,7 @@ export function Moldura() {
           )}
         </div>
       </aside>
-      <main id="conteudo" className="min-w-0 flex-1 px-5 py-7 lg:px-9">
+      <main id="conteudo" className="min-w-0 flex-1 px-5 pt-7 pb-14 lg:px-9 lg:pb-7">
         <div className={local.pathname.includes("/revisao/") ? "" : "mx-auto max-w-6xl"}>
           <ForaDoAr />
           <NaoGravadas />
@@ -111,6 +114,7 @@ export function Moldura() {
           <Outlet />
         </div>
       </main>
+      {passeio && <Passeio key={local.pathname} nome={passeio} />}
       <NovoTema aberto={criando} aoFechar={() => setCriando(false)} />
     </div>
   );

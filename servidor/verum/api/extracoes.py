@@ -9,7 +9,7 @@ from pydantic import Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from verum import banco, catalogo, gastos, preferencias, provedores
+from verum import banco, catalogo, gastos, precos, preferencias, provedores
 from verum.api.comum import Corpo, buscar, iso
 from verum.api.documentos import situacoes
 from verum.api.temas import dicionario_ativo
@@ -43,6 +43,15 @@ class Julgamento(Corpo):
     valor_corrigido: Any = None
     tem_correcao: bool = Field(False, description="true mesmo quando o certo é ficar vazio")
     nota: str = ""
+
+
+def _conhecer_preco(p: PedidoDeLote) -> None:
+    """Antes de abrir o banco: a busca pode levar segundos, e a escrita travaria todo mundo."""
+    with banco.ler() as s:
+        prefs = preferencias.todas(s)
+    provedor, modelo = p.provedor or prefs["provedor"], p.modelo or prefs["modelo"]
+    if not catalogo.modelo(provedor, modelo):
+        precos.garantir(provedor, modelo)
 
 
 def _preparar(s: Session, p: PedidoDeLote) -> tuple[list[Documento], Dicionario, dict]:
@@ -82,6 +91,7 @@ def _preparar(s: Session, p: PedidoDeLote) -> tuple[list[Documento], Dicionario,
 @rotas.post("/lotes/estimar")
 def estimar(p: PedidoDeLote) -> dict:
     """Quanto deve custar, antes de gastar."""
+    _conhecer_preco(p)
     with banco.ler() as s:
         docs, d, prefs = _preparar(s, p)
         provedor, modelo = prefs["provedor"], prefs["modelo"]
@@ -120,6 +130,7 @@ def estimar(p: PedidoDeLote) -> dict:
 
 @rotas.post("/lotes", status_code=202)
 def criar_lote(p: PedidoDeLote) -> dict:
+    _conhecer_preco(p)
     with banco.escrever() as s:
         docs, d, prefs = _preparar(s, p)
         if not provedores.disponivel(prefs["provedor"]):

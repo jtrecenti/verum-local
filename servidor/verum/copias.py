@@ -260,7 +260,7 @@ def _conferir_e_abrir(arquivo: BinaryIO, destino: Path) -> dict:
         z = zipfile.ZipFile(arquivo)
         manifesto = json.loads(z.read("manifesto.json"))
     except (zipfile.BadZipFile, KeyError, ValueError) as e:
-        raise CopiaInvalida("Este arquivo não é uma cópia de segurança do Verum Local.") from e
+        raise CopiaInvalida("Este arquivo não é uma cópia de segurança do Verum AI.") from e
     if manifesto.get("formato") != FORMATO:
         raise CopiaInvalida("Esta cópia foi feita por uma versão mais nova do Verum. Atualize antes.")
     esperados: dict[str, str] = manifesto.get("sha256") or {}

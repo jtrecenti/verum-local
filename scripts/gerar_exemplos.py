@@ -82,7 +82,7 @@ def _moldura(c: canvas.Canvas, doc) -> None:
     c.saveState()
     c.setFont("Helvetica-Bold", 8)
     c.setFillGray(0.35)
-    c.drawCentredString(A4[0] / 2, A4[1] - 1.1 * cm, "DOCUMENTO FICTÍCIO - EXEMPLO DO VERUM LOCAL - NENHUMA PESSOA OU CASO É REAL")
+    c.drawCentredString(A4[0] / 2, A4[1] - 1.1 * cm, "DOCUMENTO FICTÍCIO - EXEMPLO DO VERUM AI - NENHUMA PESSOA OU CASO É REAL")
     c.setFont("Helvetica", 8)
     c.drawRightString(A4[0] - 2 * cm, 1.1 * cm, f"fls. {doc.page}")
     c.restoreState()
@@ -127,7 +127,7 @@ def montar(caso: dict) -> bytes:
     f.append(Paragraph("Publique-se. Registre-se. Intimem-se.", P))
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=2.5 * cm, rightMargin=2.5 * cm, topMargin=2.2 * cm,
-                      bottomMargin=2 * cm, title=caso["arquivo"], author="Verum Local (fictício)",
+                      bottomMargin=2 * cm, title=caso["arquivo"], author="Verum AI (fictício)",
                       invariant=1).build(f, onFirstPage=_moldura, onLaterPages=_moldura)
     return buf.getvalue()
 

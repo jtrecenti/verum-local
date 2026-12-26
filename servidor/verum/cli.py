@@ -224,7 +224,7 @@ def _mostrar(x: Any, em_json: bool) -> None:
 
 
 def _argumentos() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="verum", description="Verum Local")
+    p = argparse.ArgumentParser(prog="verum", description="Verum AI")
     p.add_argument("--version", action="version", version=__version__)
     comum = argparse.ArgumentParser(add_help=False)
     comum.add_argument("--servidor", default=os.environ.get(

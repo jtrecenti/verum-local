@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guia para agentes de IA. A primeira parte é para instalar e usar o Verum Local. A segunda, para mexer no código.
+Guia para agentes de IA. A primeira parte é para instalar e usar o Verum AI. A segunda, para mexer no código.
 
 <!-- --8<-- [start:operar] -->
 ### Regras

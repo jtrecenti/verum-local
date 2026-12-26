@@ -1,4 +1,4 @@
-site_name: Verum Local
+site_name: Verum AI
 site_url: https://jtrecenti.github.io/verum-local/
 site_description: De PDF a planilha com IA, no seu computador e com a sua chave.
 site_author: Julio Trecenti
@@ -71,7 +71,7 @@ nav:
       - Dicionário: usar/dicionario.md
       - Extração: usar/extracao.md
       - Revisão: usar/revisao.md
-      - Conferência e exportação: usar/conferencia.md
+      - Inconsistências e exportação: usar/inconsistencias.md
       - Chaves, modelos e custo: usar/chaves-e-modelos.md
   - Armazenamento: armazenamento.md
   - Para LLMs: para-llms.md

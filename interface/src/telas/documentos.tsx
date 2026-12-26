@@ -102,8 +102,8 @@ export function Documentos() {
       onDrop={(e) => { e.preventDefault(); setArrastando(false); void enviar([...e.dataTransfer.files]); }}>
       <Cabecalho titulo="Documentos" descricao="Envie os PDFs, espere a leitura e extraia os dados.">
         {!!entrada.data?.total && <Botao ocupado={importar.isPending} onClick={() => importar.mutate()}><FolderInput className="size-4" aria-hidden />Importar da pasta ({entrada.data.total})</Botao>}
-        <Botao onClick={() => arquivo.current?.click()} ocupado={!!envio}><FileUp className="size-4" aria-hidden />Enviar PDFs</Botao>
-        <Botao estilo="principal" disabled={!marcados.size && !prontos && !contagem.lendo && !contagem.erro} onClick={() => setExtraindo(marcados.size ? [...marcados] : "pendentes")}>
+        <Botao data-passeio="enviar" onClick={() => arquivo.current?.click()} ocupado={!!envio}><FileUp className="size-4" aria-hidden />Enviar PDFs</Botao>
+        <Botao data-passeio="extrair" estilo="principal" disabled={!marcados.size && !prontos && !contagem.lendo && !contagem.erro} onClick={() => setExtraindo(marcados.size ? [...marcados] : "pendentes")}>
           <Play className="size-4" aria-hidden />Extrair dados{marcados.size ? ` (${marcados.size})` : ""}
         </Botao>
         <input ref={arquivo} type="file" accept="application/pdf,.pdf" multiple className="hidden" aria-label="Escolher PDFs" onChange={(e) => { void enviar([...(e.target.files ?? [])]); e.target.value = ""; }} />
@@ -129,7 +129,7 @@ export function Documentos() {
         </button>
       ) : (
         <div className={`cartao overflow-hidden ${arrastando ? "ring-3 ring-azul-500" : ""}`}>
-          <div className="flex flex-wrap items-center gap-3 border-b border-linha p-3">
+          <div data-passeio="filtro" className="flex flex-wrap items-center gap-3 border-b border-linha p-3">
             <div className="relative min-w-52 flex-1">
               <Search className="absolute top-2.5 left-3 size-4 text-suave" aria-hidden />
               <input type="search" aria-label="Buscar pelo nome" placeholder="Buscar pelo nome" className="campo pl-9" value={busca} onChange={(e) => { setBusca(e.target.value); setPagina(1); }} />
@@ -141,7 +141,7 @@ export function Documentos() {
             {marcados.size > 0 && <Botao estilo="perigo" onClick={() => setExcluindo([...marcados])}><Trash2 className="size-4" aria-hidden />Excluir ({marcados.size})</Botao>}
           </div>
           {!andando && !prontos && !marcados.size && !contagem.erro && <p className="border-b border-linha bg-fundo px-4 py-2 text-sm text-suave">Todos já foram extraídos. Para extrair de novo, com outro modelo ou dicionário, marque os documentos.</p>}
-          <div className="overflow-x-auto">
+          <div data-passeio="lista" className="overflow-x-auto">
             <table className="w-full min-w-[44rem]">
               <thead className="text-left text-sm text-suave"><tr className="border-b border-linha">
                 <th className="w-10 px-4 py-2.5"><input type="checkbox" aria-label="Marcar todos desta página" checked={itens.length > 0 && itens.every((d) => marcados.has(d.id))}

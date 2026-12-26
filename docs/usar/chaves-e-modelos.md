@@ -56,7 +56,16 @@ Preços em dólares por milhão de tokens, conferidos em **22/12/2026** nas pág
 | Gemini 3.8 Flash | 0,75 | 3,75 | Dobra em 01/01/2027 |
 | Gemini 4 Hydrogen | 1,50 | 7,50 | |
 
-Qualquer outro modelo do provedor funciona: digite o nome dele. Se o Verum não souber o preço, informe os dois preços em **Corrigir preço ou janela**. Deixe os dois em branco para voltar ao preço da tabela. Sem preço, o custo não aparece e o teto não funciona.
+Qualquer outro modelo do provedor funciona: digite o nome dele. O preço e a janela dele são procurados sozinhos.
+
+### Preço de modelos novos
+
+A chave de API não serve para isso: nenhum dos três provedores informa preço por ela. Quando aparece um modelo fora da tabela acima, o Verum baixa duas tabelas públicas, a do [models.dev](https://models.dev) e a do [LiteLLM](https://github.com/BerriAI/litellm), e guarda por um dia. O pedido não leva a chave, o nome do modelo nem nada seu.
+
+- A tabela acima, conferida na página oficial, vale na frente. O preço que você informar vale na frente de todos.
+- As tabelas públicas são mantidas por voluntários e podem errar. A tela mostra de onde veio o preço e o link da página oficial.
+- Se ninguém souber o preço, informe os dois valores em **Corrigir preço ou janela**. Deixe em branco para desfazer. Sem preço, o custo não aparece e o teto não funciona.
+- Para não baixar nada, grave `VERUM_BUSCAR_PRECOS=false` no `.env`.
 
 **Por onde começar:** teste um modelo barato em alguns documentos e revise. Suba de modelo só se o acerto não bastar. O Painel compara os modelos lado a lado.
 

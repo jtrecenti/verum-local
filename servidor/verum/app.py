@@ -65,7 +65,7 @@ async def _vida(_: FastAPI):
         fila.ligar()
         if armazenamento.sumiria_com_o_conteiner():
             log.error("ATENÇÃO: /dados não está montado. Os dados SOMEM quando o contêiner for recriado.")
-        log.info("Verum Local %s pronto em http://localhost:%s", __version__, config().porta)
+        log.info("Verum AI %s pronto em http://localhost:%s", __version__, config().porta)
         yield
         fila.desligar()
     finally:
@@ -131,7 +131,7 @@ class SoDaqui:
 
 def criar_app() -> FastAPI:
     app = FastAPI(
-        title="Verum Local", version=__version__, lifespan=_vida, docs_url="/api/docs", redoc_url=None,
+        title="Verum AI", version=__version__, lifespan=_vida, docs_url="/api/docs", redoc_url=None,
         openapi_url="/api/openapi.json",
         description="API local do Verum. Não há login: ela só atende esta máquina.",
     )

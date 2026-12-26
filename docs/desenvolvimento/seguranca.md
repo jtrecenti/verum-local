@@ -41,7 +41,7 @@ ssh -L 8321:127.0.0.1:8321 voce@computador-do-verum
 - Não entram nas cópias de segurança.
 - Não são criptografadas em disco. A senha para abri-las teria de ficar ao lado.
 
-## Regras de conferência
+## Regras de inconsistência
 
 O código de uma regra pode ter sido escrito por um modelo ou vindo de outra pessoa. Há duas barreiras:
 

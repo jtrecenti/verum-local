@@ -1,7 +1,7 @@
 [project]
 name = "verum-local"
 version = "0.1.0"
-description = "Verum Local: extração estruturada de documentos com IA, no seu computador e com a sua chave."
+description = "Verum AI: extração estruturada de documentos com IA, no seu computador e com a sua chave."
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [

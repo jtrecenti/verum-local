@@ -51,7 +51,7 @@ export function DialogoExtrair({ tema, documentos, aoFechar, aoComecar }: { tema
             </dl>
           )}
           {e?.passa_do_teto && <Aviso tom="aviso">Isto deve passar do teto mensal de {usd(e.teto_mensal_usd)}. A extração para quando chegar lá.</Aviso>}
-          {e?.custo_usd == null && e && <Aviso>Não sei o preço deste modelo, então não há como prever nem limitar o gasto. Você pode informar o preço em Configurações.</Aviso>}
+          {e?.custo_usd == null && e && <Aviso>Não achei o preço deste modelo, então não há como prever nem limitar o gasto. Você pode informar o preço em Configurações.</Aviso>}
           {e?.sai_da_maquina && <p className="text-sm text-suave">O texto {e.documentos === 1 ? "do documento será enviado" : "dos documentos será enviado"} ao provedor escolhido.</p>}
           <Erro erro={comecar.error} />
           <div className="flex justify-end gap-2">

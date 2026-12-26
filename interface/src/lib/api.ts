@@ -93,6 +93,7 @@ export type Revisao = {
 export type Modelo = {
   id: string; nome: string; janela: number; dica: string; entrada_usd: number | null; saida_usd: number | null;
 };
+export type Preco = { entrada_usd: number | null; saida_usd: number | null; janela: number; fonte: string; conferido_em: string };
 export type Provedor = {
   id: string; nome: string; disponivel: boolean; fonte_dos_precos: string; modelos: Modelo[];
   chave: { configurada: boolean; origem: "" | "ambiente" | "arquivo"; final: string; url: string; variavel: string } | null;

@@ -6,13 +6,16 @@ import { numero, pct, plural, rotulo, usd } from "@/lib/formato";
 import { Cabecalho, Carregando, Erro, Vazio } from "@/partes/basicos";
 import { SITUACOES } from "@/partes/situacao";
 
+/** Aqui a pergunta é o que já foi conferido; na lista de documentos, o que já foi processado. */
+const nomeNoPainel = (s: Situacao) => (s === "extraido" ? "Não revisado" : SITUACOES[s].nome);
+
 const nomeDe = (v: { chave: string; titulo: string }) => v.titulo || rotulo(v.chave.split(".").at(-1)!);
 
 const CORES: Record<string, { nome: string; cor: string; sinal: string }> = {
   correto: { nome: "Correto", cor: "bg-[#2f9a60] text-white", sinal: "✓" },
   parcial: { nome: "Parcial", cor: "bg-[#f2b95c] text-[#4f2c00]", sinal: "~" },
   incorreto: { nome: "Incorreto", cor: "bg-[#c74318] text-white", sinal: "✕" },
-  sem_avaliacao: { nome: "Falta revisar", cor: "bg-[#cbdbe8]", sinal: "" },
+  sem_avaliacao: { nome: "Não revisado", cor: "bg-[#cbdbe8]", sinal: "" },
   vazio: { nome: "Não encontrado", cor: "border border-[#d5dde5] bg-white", sinal: "" },
 };
 
@@ -23,11 +26,11 @@ function Passos({ d, tema, base }: { d: Dados; tema: Tema; base: string }) {
   const proximo = !tema.dicionario_ativo ? { t: "Monte o dicionário", d: "Defina o que quer saber de cada documento.", para: "/dicionario", b: "Abrir dicionário" }
     : !d.documentos ? { t: "Envie os documentos", d: "Arraste os PDFs para a tela Documentos.", para: "/documentos", b: "Enviar PDFs" }
     : s.aguardando ? { t: `Extraia os dados de ${plural(s.aguardando, "documento", "documentos")}`, d: "O texto já foi lido. Falta o modelo preencher o dicionário.", para: "/documentos", b: "Ir para Documentos" }
-    : faltaRevisar ? { t: `Revise ${plural(faltaRevisar, "documento", "documentos")}`, d: "A revisão corrige os dados e mede o acerto do modelo.", para: "/revisao", b: "Revisar" }
+    : faltaRevisar ? { t: `${plural(faltaRevisar, "documento não revisado", "documentos não revisados")}`, d: "Os dados já podem ser exportados. Revisar, nem que seja uma amostra, corrige os erros e mede o acerto do modelo.", para: "/revisao", b: "Revisar" }
     : extraidos ? { t: "Tudo revisado", d: "Os dados estão prontos para a planilha.", para: "/exportar", b: "Exportar" } : null;
   if (!proximo) return null;
   return (
-    <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-marinho px-6 py-5 text-white">
+    <section data-passeio="proximo" className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-marinho px-6 py-5 text-white">
       <div><h2 className="text-lg text-white">{proximo.t}</h2><p className="text-[#cddbe8]">{proximo.d}</p></div>
       <Link to={base + proximo.para} className="rounded-lg bg-white px-4 py-2 font-medium text-marinho hover:bg-azul-100">{proximo.b}</Link>
     </section>
@@ -54,7 +57,7 @@ export function Painel() {
   const comExtracoes = versoes.data?.filter((v) => v.extracoes) ?? [];
   const numeros = [
     { n: numero(d.documentos), r: "Documentos", d: plural(d.paginas, "página", "páginas") },
-    { n: numero((d.situacoes.extraido ?? 0) + (d.situacoes.em_revisao ?? 0) + (d.situacoes.revisado ?? 0)), r: "Extraídos", d: d.situacoes.erro ? `${d.situacoes.erro} com erro` : "sem erros" },
+    { n: numero((d.situacoes.extraido ?? 0) + (d.situacoes.em_revisao ?? 0) + (d.situacoes.revisado ?? 0)), r: "Processados", d: d.situacoes.erro ? `${d.situacoes.erro} com erro` : "sem erros" },
     { n: numero(d.situacoes.revisado ?? 0), r: "Revisados", d: plural(avaliadas, "variável avaliada", "variáveis avaliadas") },
     { n: pct(soma("correto"), avaliadas), r: "Acerto do modelo", d: avaliadas ? "nas variáveis avaliadas" : "aparece depois da revisão" },
     { n: usd(d.custo_usd), r: "Custo deste tema", d: "todas as extrações" },
@@ -66,14 +69,14 @@ export function Painel() {
           <option value="">Última extração de cada documento</option>{comExtracoes.map((v) => <option key={v.id} value={v.id}>Só a versão {v.numero}</option>)}</select>}
       </Cabecalho>
       <Passos d={d} tema={atual} base={base} />
-      <dl className="cartao mb-6 grid grid-cols-2 divide-linha md:grid-cols-5 md:divide-x">
+      <dl data-passeio="numeros" className="cartao mb-6 grid grid-cols-2 divide-linha md:grid-cols-5 md:divide-x">
         {numeros.map((x) => <div key={x.r} className="px-5 py-4"><dt className="text-sm text-suave">{x.r}</dt><dd><span className="block font-titulo text-2xl whitespace-nowrap text-marinho">{x.n}</span><span className="text-sm text-suave">{x.d}</span></dd></div>)}
       </dl>
       {d.documentos > 0 && (
-        <p className="mb-6 flex flex-wrap gap-x-5 gap-y-1 text-sm">{(Object.keys(SITUACOES) as Situacao[]).filter((s) => d.situacoes[s]).map((s) => <span key={s}>{SITUACOES[s].nome}: <strong>{d.situacoes[s]}</strong></span>)}</p>
+        <p className="mb-6 flex flex-wrap gap-x-5 gap-y-1 text-sm">{(Object.keys(SITUACOES) as Situacao[]).filter((s) => d.situacoes[s]).map((s) => <span key={s}>{nomeNoPainel(s)}: <strong>{d.situacoes[s]}</strong></span>)}</p>
       )}
       {d.variaveis.length > 0 && <>
-        <section className="cartao mb-6 overflow-hidden">
+        <section data-passeio="acerto" className="cartao mb-6 overflow-hidden">
           <div className="px-5 pt-5 pb-3"><h2 className="text-lg">Acerto por variável</h2><p className="text-sm text-suave">As que mais erram vêm primeiro: são as instruções a melhorar no dicionário.</p></div>
           <div className="max-h-[32rem] overflow-auto" tabIndex={0} role="region" aria-label="Tabela de acerto por variável">
             <table className="w-full min-w-[40rem] text-left">
@@ -102,7 +105,7 @@ export function Painel() {
               <tbody className="divide-y divide-linha">{d.comparacao.map((c) => <tr key={`${c.versao}${c.modelo}`}><td className="px-5 py-2">Versão {c.versao}</td><td className="px-3">{c.modelo}</td><td className="px-3 text-right">{c.documentos}</td><td className="px-3 text-right">{c.avaliadas}</td><td className="px-5 text-right font-medium">{pct(c.corretas, c.avaliadas)}</td></tr>)}</tbody></table>
           </section>
         )}
-        <section className="cartao p-5">
+        <section data-passeio="mapa" className="cartao p-5">
           <h2 className="text-lg">Mapa dos documentos</h2>
           <div className="mt-1 mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">{Object.values(CORES).map((c) => <span key={c.nome} className="flex items-center gap-1.5"><span className={`grid size-4 place-items-center rounded-sm text-[10px] ${c.cor}`} aria-hidden>{c.sinal}</span>{c.nome}</span>)}</div>
           <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Mapa dos documentos">

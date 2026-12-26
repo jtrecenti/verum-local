@@ -1,6 +1,6 @@
 # Revisão
 
-A revisão corrige os dados e mede o acerto do modelo. À esquerda fica o documento e à direita, as variáveis.
+A revisão corrige os dados e mede o acerto do modelo. Ela é opcional: um documento **Processado** já entra na planilha. No Painel, ele aparece como **Não revisado**. À esquerda fica o documento e à direita, as variáveis.
 
 ![Revisão com o trecho marcado](../imagens/revisao.png)
 

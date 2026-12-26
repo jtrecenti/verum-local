@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, KeyRound, RotateCcw, Upload } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api, impede, type Armazenamento, type Configuracoes as Dados, type Diagnostico, type Preferencias, type Provedor, type Tema } from "@/lib/api";
+import { api, impede, type Armazenamento, type Configuracoes as Dados, type Diagnostico, type Preco, type Preferencias, type Provedor, type Tema } from "@/lib/api";
 import { bytes, dataHora, lerNumero, plural, usd, valorEmTexto } from "@/lib/formato";
 import { Aviso, Botao, Cabecalho, Campo, Carregando, Dialogo, Erro } from "@/partes/basicos";
 
-function Secao({ titulo, descricao, children }: { titulo: string; descricao?: string; children: ReactNode }) {
+function Secao({ titulo, passeio, descricao, children }: { titulo: string; passeio?: string; descricao?: string; children: ReactNode }) {
   return (
-    <section className="mb-8 grid gap-x-8 gap-y-3 lg:grid-cols-[15rem_minmax(0,1fr)]" aria-label={titulo}>
+    <section className="mb-8 grid gap-x-8 gap-y-3 lg:grid-cols-[15rem_minmax(0,1fr)]" aria-label={titulo} data-passeio={passeio}>
       <div><h2 className="text-lg">{titulo}</h2>{descricao && <p className="text-sm text-suave">{descricao}</p>}</div>
       <div className="cartao p-5">{children}</div>
     </section>
@@ -70,7 +70,8 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
   const qc = useQueryClient();
   const p = d.preferencias;
   const [provedor, setProvedor] = useState(p.provedor);
-  const [modelo, setModelo] = useState(p.modelo);
+  const [digitado, setModelo] = useState(p.modelo);
+  const modelo = digitado.trimEnd();
   const [esforco, setEsforco] = useState(p.esforco);
   const [preco, setPreco] = useState<{ entrada: string; saida: string } | null>(null);
   const [janela, setJanela] = useState("");
@@ -78,6 +79,13 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
   const conhecido = x?.modelos.find((m) => m.id === modelo);
   const chave = `${provedor}:${modelo}`;
   const precoAtual = p.precos[chave];
+  const [parado, setParado] = useState(modelo);
+  useEffect(() => { const t = setTimeout(() => setParado(modelo), 600); return () => clearTimeout(t); }, [modelo]);
+  // modelo novo: o servidor procura nas tabelas públicas, e só depois que a pessoa para de digitar
+  const buscavel = !!modelo && !conhecido && !!x?.fonte_dos_precos;
+  const busca = useQuery({ queryKey: ["preco", provedor, parado], queryFn: () => api<Preco>(`/precos?${new URLSearchParams({ provedor, modelo: parado })}`), enabled: buscavel && parado === modelo, staleTime: 600_000 });
+  const procurando = buscavel && (parado !== modelo || busca.isFetching);
+  const publico = buscavel && !procurando && busca.data?.entrada_usd != null ? busca.data : null;
   const lista = useQuery({ queryKey: ["modelos", provedor], queryFn: () => api<{ modelos: string[] }>(`/chaves/${provedor}/testar`, { metodo: "POST" }), enabled: !!x?.disponivel && provedor !== "demo", staleTime: 600_000 });
   const salvar = useMutation({
     mutationFn: () => {
@@ -86,7 +94,8 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
         const { [chave]: _antigo, ...outros } = p.precos;
         const [entrada, saida] = [lerNumero(preco.entrada), lerNumero(preco.saida)];
         // igual ao da tabela não vira preço fixo: a tabela sabe das faixas e das mudanças de data
-        const daTabela = conhecido && entrada === conhecido.entrada_usd && saida === conhecido.saida_usd;
+        const tabela = conhecido ?? publico;
+        const daTabela = tabela && entrada === tabela.entrada_usd && saida === tabela.saida_usd;
         if (daTabela || (!preco.entrada.trim() && !preco.saida.trim())) corpo.precos = outros;
         else if (entrada === null || saida === null) throw new Error("Informe os dois preços, de entrada e de saída, como 0,25. Deixe os dois em branco para voltar ao preço conhecido.");
         else corpo.precos = { ...outros, [chave]: { entrada, saida } };
@@ -96,14 +105,16 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
     },
     onSuccess: () => { setPreco(null); setJanela(""); aoSalvar(true); void qc.invalidateQueries(); },
   });
-  const sugestoes = [...new Set([...(x?.modelos.map((m) => m.id) ?? []), ...(lista.data?.modelos ?? [])])];
+  const daConta = lista.data?.modelos ?? [];
+  const foraDaConta = !!modelo && !conhecido && daConta.length > 0 && !daConta.includes(modelo);
+  const sugestoes = [...new Set([...(x?.modelos.map((m) => m.id) ?? []), ...daConta])];
   return (
     <form className="space-y-4" onChange={() => aoSalvar(false)} onSubmit={(e) => { e.preventDefault(); salvar.mutate(); }}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo rotulo="Provedor">{(id) => <select id={id} className="campo" value={provedor} onChange={(e) => { setProvedor(e.target.value); setModelo(d.provedores.find((v) => v.id === e.target.value)?.modelos[0]?.id ?? ""); setPreco(null); }}>
           {!provedor && <option value="">Escolha</option>}{d.provedores.map((v) => <option key={v.id} value={v.id} disabled={!v.disponivel}>{v.nome}{v.disponivel ? "" : " (sem chave)"}</option>)}</select>}</Campo>
-        <Campo rotulo="Modelo" dica={conhecido?.dica ?? (modelo ? "Fora da lista de sugestões. Funciona igual." : undefined)}>
-          {(id, dica) => <><input id={id} aria-describedby={dica} list="modelos" className="campo" value={modelo} onChange={(e) => { setModelo(e.target.value.trim()); setPreco(null); }} required /><datalist id="modelos">{sugestoes.map((m) => <option key={m} value={m} />)}</datalist></>}</Campo>
+        <Campo rotulo="Modelo" dica={conhecido?.dica ?? (foraDaConta ? "Este nome não está entre os modelos da sua conta. Confira na lista do campo." : undefined)}>
+          {(id, dica) => <><input id={id} aria-describedby={dica} list="modelos" className="campo" value={digitado} onChange={(e) => { setModelo(e.target.value.trimStart().replace(/\s+(?=\S)/g, "-")); setPreco(null); }} required /><datalist id="modelos">{sugestoes.map((m) => <option key={m} value={m} />)}</datalist></>}</Campo>
       </div>
       <Campo rotulo="Esforço de raciocínio" dica="Mais esforço custa mais e demora mais. Baixo resolve a maioria das extrações.">
         {(id, dica) => <select id={id} aria-describedby={dica} className="campo sm:w-1/2" value={esforco} onChange={(e) => setEsforco(e.target.value)}><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option><option value="">Deixar com o modelo</option></select>}
@@ -112,12 +123,14 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
         <div className="rounded-lg bg-fundo px-4 py-3 text-sm">
           {precoAtual ? <p>Preço informado por você: {usd(precoAtual.entrada)} de entrada e {usd(precoAtual.saida)} de saída, por milhão de tokens.</p>
             : conhecido?.entrada_usd != null ? <p>Preço: {usd(conhecido.entrada_usd)} de entrada e {usd(conhecido.saida_usd)} de saída, por milhão de tokens. Conferido em {d.precos_conferidos_em.split("-").reverse().join("/")} na <a className="text-azul-700 underline" href={x?.fonte_dos_precos} target="_blank" rel="noreferrer">página oficial</a>. Documentos muito longos podem ter preço maior.</p>
-            : <p>Não sei o preço deste modelo. Sem ele, o custo não aparece e o teto mensal não funciona.</p>}
+            : procurando ? <p role="status">Procurando o preço…</p>
+            : publico ? <p>Preço: {usd(publico.entrada_usd)} de entrada e {usd(publico.saida_usd)} de saída, por milhão de tokens. Encontrado na tabela pública {publico.fonte}, em {publico.conferido_em.split("-").reverse().join("/")}. Confira na <a className="text-azul-700 underline" href={x?.fonte_dos_precos} target="_blank" rel="noreferrer">página oficial</a>.</p>
+            : <p>Não achei o preço deste modelo. Sem ele, o custo não aparece e o teto mensal não funciona.</p>}
           {preco ? <div className="mt-3 flex flex-wrap items-end gap-3">
             <label>Entrada (US$)<input className="campo w-28" inputMode="decimal" value={preco.entrada} onChange={(e) => setPreco({ ...preco, entrada: e.target.value })} /></label>
             <label>Saída (US$)<input className="campo w-28" inputMode="decimal" value={preco.saida} onChange={(e) => setPreco({ ...preco, saida: e.target.value })} /></label>
-            <label>Janela (tokens)<input className="campo w-32" inputMode="numeric" placeholder={String(p.janelas[chave] ?? conhecido?.janela ?? "automática")} value={janela} onChange={(e) => setJanela(e.target.value.replace(/\D/g, ""))} /></label>
-          </div> : <button type="button" className="mt-1 text-azul-700 underline" onClick={() => setPreco({ entrada: valorEmTexto(precoAtual?.entrada ?? conhecido?.entrada_usd), saida: valorEmTexto(precoAtual?.saida ?? conhecido?.saida_usd) })}>Corrigir preço ou janela</button>}
+            <label>Janela (tokens)<input className="campo w-32" inputMode="numeric" placeholder={String(p.janelas[chave] ?? conhecido?.janela ?? publico?.janela ?? "automática")} value={janela} onChange={(e) => setJanela(e.target.value.replace(/\D/g, ""))} /></label>
+          </div> : <button type="button" className="mt-1 text-azul-700 underline" onClick={() => setPreco({ entrada: valorEmTexto(precoAtual?.entrada ?? (conhecido ?? publico)?.entrada_usd), saida: valorEmTexto(precoAtual?.saida ?? (conhecido ?? publico)?.saida_usd) })}>Corrigir preço ou janela</button>}
         </div>
       )}
       <Erro erro={salvar.error} />
@@ -245,12 +258,12 @@ export function Configuracoes() {
   return (
     <>
       <Cabecalho titulo="Configurações" />
-      <Secao titulo="Chaves de API" descricao="Você usa a sua própria conta e paga direto ao provedor."><ul className="divide-y divide-linha">{d.provedores.filter((p) => p.chave).map((p) => <Chave key={p.id} p={p} />)}</ul></Secao>
-      <Secao titulo="Modelo padrão" descricao="Usado nas extrações, na montagem do dicionário e nas regras."><ModeloPadrao key={`${d.preferencias.provedor}:${d.preferencias.modelo}`} d={d} salvo={salvo} aoSalvar={setSalvo} /></Secao>
-      <Secao titulo="Limites"><Limites d={d} /></Secao>
-      <Secao titulo="Armazenamento" descricao="Onde estão os seus dados e como não perdê-los."><Dados_ /></Secao>
+      <Secao titulo="Chaves de API" passeio="chaves" descricao="Você usa a sua própria conta e paga direto ao provedor."><ul className="divide-y divide-linha">{d.provedores.filter((p) => p.chave).map((p) => <Chave key={p.id} p={p} />)}</ul></Secao>
+      <Secao titulo="Modelo padrão" passeio="modelo" descricao="Usado nas extrações, na montagem do dicionário e nas regras."><ModeloPadrao key={`${d.preferencias.provedor}:${d.preferencias.modelo}`} d={d} salvo={salvo} aoSalvar={setSalvo} /></Secao>
+      <Secao titulo="Limites" passeio="limites"><Limites d={d} /></Secao>
+      <Secao titulo="Armazenamento" passeio="armazenamento" descricao="Onde estão os seus dados e como não perdê-los."><Dados_ /></Secao>
       {d.temas > 0 && <Secao titulo="Temas"><Temas /></Secao>}
-      <Secao titulo="Diagnóstico" descricao={`Verum Local ${d.versao}`}><Saude /></Secao>
+      <Secao titulo="Diagnóstico" descricao={`Verum AI ${d.versao}`}><Saude /></Secao>
     </>
   );
 }

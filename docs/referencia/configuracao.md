@@ -12,6 +12,7 @@ Vão no arquivo `.env`, ao lado do `compose.yaml`. Todas são opcionais. Depois 
 | `VERUM_PORTA` | `8321` | Porta no seu computador |
 | `VERUM_PASTA` | `./verum-dados` | Pasta dos dados |
 | `VERUM_HOSTS` | | Outros nomes aceitos no endereço, separados por vírgula. [Leia antes](../desenvolvimento/seguranca.md#abrir-para-a-rede) |
+| `VERUM_BUSCAR_PRECOS` | `true` | Baixar a [tabela pública de preços](../usar/chaves-e-modelos.md#preco-de-modelos-novos) quando aparece um modelo novo |
 | `PUID`, `PGID` | dono da pasta | Dono dos arquivos criados, no Linux |
 | `TZ` | `America/Sao_Paulo` | Fuso horário |
 
