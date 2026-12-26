@@ -102,7 +102,7 @@ export function Painel() {
           <section className="cartao mb-6 overflow-x-auto">
             <div className="px-5 pt-5 pb-3"><h2 className="text-lg">Versões e modelos</h2><p className="text-sm text-suave">Compare só quando os documentos avaliados forem os mesmos.</p></div>
             <table className="w-full text-left"><thead className="text-sm text-suave"><tr className="border-b border-linha"><th className="px-5 py-2 font-medium">Dicionário</th><th className="px-3 font-medium">Modelo</th><th className="px-3 text-right font-medium">Documentos</th><th className="px-3 text-right font-medium">Avaliadas</th><th className="px-5 text-right font-medium">Acerto</th></tr></thead>
-              <tbody className="divide-y divide-linha">{d.comparacao.map((c) => <tr key={`${c.versao}${c.modelo}`}><td className="px-5 py-2">Versão {c.versao}</td><td className="px-3">{c.modelo}</td><td className="px-3 text-right">{c.documentos}</td><td className="px-3 text-right">{c.avaliadas}</td><td className="px-5 text-right font-medium">{pct(c.corretas, c.avaliadas)}</td></tr>)}</tbody></table>
+              <tbody className="divide-y divide-linha">{d.comparacao.map((c) => <tr key={`${c.versao}${c.modelo}${c.enviado}`}><td className="px-5 py-2">Versão {c.versao}</td><td className="px-3">{c.modelo}{c.enviado === "original" && <span className="text-suave"> · PDF original</span>}</td><td className="px-3 text-right">{c.documentos}</td><td className="px-3 text-right">{c.avaliadas}</td><td className="px-5 text-right font-medium">{pct(c.corretas, c.avaliadas)}</td></tr>)}</tbody></table>
           </section>
         )}
         <section data-passeio="mapa" className="cartao p-5">

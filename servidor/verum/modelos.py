@@ -91,7 +91,8 @@ class Documento(Base):
     situacao_texto: Mapped[str] = mapped_column(String(12), default="aguardando")
     """aguardando, lendo, pronto ou erro"""
     origem_texto: Mapped[str] = mapped_column(String(10), default="")
-    """nativo (já vinha no PDF), ocr ou misto"""
+    """nativo (já vinha no PDF), ocr, misto, ocr_alheio (digitalizado que já trazia texto
+    de outro programa) ou sem_ocr (há página que é só imagem e não foi lida)"""
     caracteres: Mapped[int] = mapped_column(default=0)
     erro_texto: Mapped[str] = mapped_column(Text, default="")
     criado_em: Mapped[datetime] = mapped_column(default=agora)
@@ -108,6 +109,8 @@ class Lote(Base):
     provedor: Mapped[str] = mapped_column(String(20))
     modelo: Mapped[str] = mapped_column(String(120))
     esforco: Mapped[str] = mapped_column(String(10), default="")
+    envio: Mapped[str] = mapped_column(String(14), default="texto", server_default="texto")
+    """texto, digitalizados ou original: ver ``extrair.vai_original``"""
     interrompido: Mapped[str] = mapped_column(Text, default="")
     """Por que o lote parou antes do fim. Vazio: não parou."""
     criado_em: Mapped[datetime] = mapped_column(default=agora)
@@ -145,6 +148,8 @@ class Extracao(Base):
     dicionario_id: Mapped[int] = mapped_column(ForeignKey("dicionarios.id", ondelete="CASCADE"), index=True)
     provedor: Mapped[str] = mapped_column(String(20))
     modelo: Mapped[str] = mapped_column(String(120))
+    enviado: Mapped[str] = mapped_column(String(10), default="texto", server_default="texto")
+    """texto ou original (o PDF)"""
     saida: Mapped[dict[str, Any]]
     avisos: Mapped[list[str]] = mapped_column(default=list)
     total_variaveis: Mapped[int] = mapped_column(default=0)

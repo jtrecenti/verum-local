@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 from verum import chaves
+from verum import texto as leitor
 
 TEMPO_LIMITE = 900.0
 """Segundos. Documento de centenas de páginas com raciocínio passa dos 10 minutos."""
+
+PDF_MAXIMO = 45_000_000
+"""O menor dos limites oficiais é 50 MB por arquivo."""
+USE_O_OCR = "Para este documento, use a leitura por texto, em Configurações."
 
 Tipo = Literal[
     "chave",  # chave errada ou sem permissão: para o lote, não adianta insistir
@@ -51,6 +58,8 @@ class Pedido:
     esforco: str = "low"
     livre: bool = False
     """Sem saída estruturada: o esquema vai escrito na instrução."""
+    arquivo: Path | None = None
+    """O PDF original, para o modelo ler no lugar do texto."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +68,23 @@ class Resposta:
     tokens_entrada: int = 0
     tokens_saida: int = 0
     avisos: list[str] = field(default_factory=list)
+
+
+def pdf_em_base64(arquivo: Path, *, paginas_maximas: int | None = None) -> str:
+    """O arquivo pronto para o envio, ou o motivo de ele não caber, antes de gastar."""
+    tamanho = arquivo.stat().st_size
+    if tamanho > PDF_MAXIMO:
+        raise ErroDoProvedor("grande", f"O PDF tem {tamanho / 1e6:.0f} MB, e o provedor aceita até "
+                                       f"{PDF_MAXIMO / 1e6:.0f} MB. {USE_O_OCR}")
+    conferir_paginas(arquivo, paginas_maximas)
+    return base64.b64encode(arquivo.read_bytes()).decode()
+
+
+def conferir_paginas(arquivo: Path, maximo: int | None) -> int:
+    n = leitor.contar_paginas(arquivo)
+    if maximo and n > maximo:
+        raise ErroDoProvedor("grande", f"O PDF tem {n} páginas, e dá para enviar até {maximo}. {USE_O_OCR}")
+    return n
 
 
 @contextmanager

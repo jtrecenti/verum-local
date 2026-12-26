@@ -3,13 +3,30 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
+from verum.provedores.base import (
+    TEMPO_LIMITE,
+    ErroDoProvedor,
+    Pedido,
+    Resposta,
+    cobrados,
+    ler_json,
+    pdf_em_base64,
+)
 
 
 def _cliente(c: Credencial):
     from openai import OpenAI
 
     return OpenAI(api_key=c.chave, base_url=c.url or None, timeout=TEMPO_LIMITE, max_retries=1)
+
+
+def _entrada(p: Pedido):
+    if not p.arquivo:
+        return p.mensagem
+    # sem o nome do arquivo, que pode trazer o nome de alguém
+    pdf = {"type": "input_file", "filename": "documento.pdf",
+           "file_data": f"data:application/pdf;base64,{pdf_em_base64(p.arquivo)}"}
+    return [{"role": "user", "content": [pdf, {"type": "input_text", "text": p.mensagem}]}]
 
 
 def chamar(p: Pedido, c: Credencial) -> Resposta:
@@ -28,7 +45,7 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
     r = _cliente(c).responses.create(
         model=p.modelo,
         instructions=sistema,
-        input=p.mensagem,
+        input=_entrada(p),
         store=False,  # o documento não fica guardado no painel da OpenAI
         **extra,
     )

@@ -20,6 +20,8 @@ MARCADOR = re.compile(r"\[página (\d+)\]")
 # Trecho curto demais não prova nada: "de" aparece em qualquer processo. O
 # modelo é instruído a citar uma frase; isto é a rede para quando ele não cita.
 MINIMO_DE_CARACTERES = 12
+MINIMO_PARA_PROCURAR = 40
+"""Letras e números. Página com menos que isso é imagem, ou só um carimbo."""
 
 
 @dataclass(frozen=True)
@@ -91,12 +93,23 @@ def _partes(texto: str) -> tuple[str, dict[int, str]]:
     return " ".join(filter(None, [_normalizar(pedacos[0]), *paginas.values()])), paginas
 
 
-def conferir_saida(saida: object, texto: str) -> tuple[int, int]:
-    """Grava ``conferido`` em cada explicação da saída. Devolve ``(conferidas, total)``."""
+def _em_branco(texto: str, pagina: int | None) -> bool:
+    """A página citada (ou alguma, se ela não disse qual) não tem texto deste lado?"""
+    paginas = _partes(texto or "")[1]
+    olhar = paginas.values() if pagina not in paginas else [paginas[pagina]]
+    return any(sum(c.isalnum() for c in t) < MINIMO_PARA_PROCURAR for t in olhar)
+
+
+def conferir_saida(saida: object, texto: str, original: bool = False) -> tuple[int, int]:
+    """Grava ``conferido`` em cada explicação da saída. Devolve ``(conferidas, total)``.
+
+    ``original``: o modelo leu o PDF. Citação de página que aqui é só imagem não pode ser
+    acusada de falsa: ela leva ``sem_texto``, e a tela pede para olhar a página.
+    """
     ok = total = 0
     if isinstance(saida, list):
         for item in saida:
-            a, b = conferir_saida(item, texto)
+            a, b = conferir_saida(item, texto, original)
             ok, total = ok + a, total + b
     elif isinstance(saida, dict):
         for nome, valor in saida.items():
@@ -104,10 +117,14 @@ def conferir_saida(saida: object, texto: str) -> tuple[int, int]:
                 c = conferir(texto, valor.get("trecho"), valor.get("pagina"))
                 valor["conferido"] = c.confere
                 valor["conferencia"] = c.motivo
+                if (original and not c.confere and not c.pagina_encontrada and valor.get("trecho")
+                        and _em_branco(texto, valor.get("pagina"))):
+                    valor["sem_texto"] = True
+                    valor["conferencia"] = "esta página é só imagem e não passou pelo OCR"
                 if c.pagina_encontrada:
                     valor["pagina_encontrada"] = c.pagina_encontrada
                 ok, total = ok + c.confere, total + 1
             else:
-                a, b = conferir_saida(valor, texto)
+                a, b = conferir_saida(valor, texto, original)
                 ok, total = ok + a, total + b
     return ok, total

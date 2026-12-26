@@ -93,6 +93,9 @@ def propor_dicionario(objetivo: str, documento_id: str | None) -> dict:
             amostra = armazenamento.ler_texto(documento_id)[:60_000]
         except ValueError as e:
             raise HTTPException(404, "Documento não encontrado.") from e
+        if sum(c.isalnum() for c in amostra) < 200:
+            raise HTTPException(409, "Este documento ainda não tem texto para servir de exemplo. Na revisão ou na "
+                                     "tela Documentos, escolha outro, ou ligue o OCR em Configurações.")
         mensagem += f"\n\nExemplo de documento:\n<documento>\n{amostra}\n</documento>"
     r = _chamar(instrucoes.SISTEMA_DICIONARIO, mensagem, ESQUEMA_DA_PROPOSTA, "dicionario")
     props: dict[str, Any] = {}

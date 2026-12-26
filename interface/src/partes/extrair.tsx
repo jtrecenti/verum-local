@@ -46,13 +46,14 @@ export function DialogoExtrair({ tema, documentos, aoFechar, aoComecar }: { tema
               <dt>Documentos</dt><dd className="text-right font-medium">{numero(e.documentos)}</dd>
               <dt>Versão do dicionário</dt><dd className="text-right font-medium">{e.versao_dicionario}</dd>
               {e.leituras_por_documento > 1 && <><dt>Leituras por documento</dt><dd className="text-right font-medium">{e.leituras_por_documento}</dd></>}
+              {e.originais > 0 && <><dt>Enviados como PDF original</dt><dd className="text-right font-medium" data-testid="originais">{numero(e.originais)}</dd></>}
               <dt>Custo {e.base === "medido" ? "previsto pelas extrações anteriores" : "estimado, para cima"}</dt><dd className="text-right font-medium" data-testid="custo">{usd(e.custo_usd)}</dd>
               <dt>Gasto do mês até agora</dt><dd className="text-right font-medium">{usd(e.gasto_do_mes_usd)}</dd>
             </dl>
           )}
           {e?.passa_do_teto && <Aviso tom="aviso">Isto deve passar do teto mensal de {usd(e.teto_mensal_usd)}. A extração para quando chegar lá.</Aviso>}
           {e?.custo_usd == null && e && <Aviso>Não achei o preço deste modelo, então não há como prever nem limitar o gasto. Você pode informar o preço em Configurações.</Aviso>}
-          {e?.sai_da_maquina && <p className="text-sm text-suave">O texto {e.documentos === 1 ? "do documento será enviado" : "dos documentos será enviado"} ao provedor escolhido.</p>}
+          {e?.sai_da_maquina && <p className="text-sm text-suave">{e.originais === 0 ? "O texto dos documentos será enviado" : e.originais === e.documentos ? "Os arquivos PDF serão enviados" : "O texto dos documentos, e o arquivo PDF dos digitalizados, serão enviados"} ao provedor escolhido.</p>}
           <Erro erro={comecar.error} />
           <div className="flex justify-end gap-2">
             <Botao onClick={aoFechar}>Cancelar</Botao>

@@ -72,19 +72,19 @@ export type Lote = {
   aguardando: string; total: number; pendente: number; rodando: number; feita: number; erro: number; cancelada: number; terminado: boolean;
 };
 export type Estimativa = {
-  documentos: number; provedor: string; modelo: string; versao_dicionario: number; tokens: number; custo_usd: number | null;
+  documentos: number; originais: number; provedor: string; modelo: string; versao_dicionario: number; tokens: number; custo_usd: number | null;
   base: "medido" | "estimado"; leituras_por_documento: number; gasto_do_mes_usd: number; teto_mensal_usd: number;
   passa_do_teto: boolean; sai_da_maquina: boolean; pronto: boolean;
 };
 export type Variavel = {
   caminho: string; chave: string; grupo: string; grupo_titulo: string; variavel: string; titulo: string; tipo: string; opcoes: string[]; instrucao: string; valor: unknown;
-  explicacao: { pagina: number | null; trecho: string; conferido?: boolean; conferencia?: string; pagina_encontrada?: number } | null;
+  explicacao: { pagina: number | null; trecho: string; conferido?: boolean; sem_texto?: boolean; conferencia?: string; pagina_encontrada?: number } | null;
   avaliacao: { resultado: Resultado; tem_correcao: boolean; valor_corrigido: unknown; nota: string; derivada: boolean } | null;
 };
 export type Revisao = {
   documento: { id: string; nome: string; paginas: number; tema_id: number };
   extracao: {
-    id: number; ultima: boolean; provedor: string; modelo: string; versao_dicionario: number; avisos: string[];
+    id: number; ultima: boolean; provedor: string; modelo: string; enviado: "texto" | "original"; versao_dicionario: number; avisos: string[];
     custo_usd: number | null; tokens_entrada: number; tokens_saida: number; segundos: number; criado_em: string;
     caracteres_usados: number; caracteres_totais: number;
   };
@@ -99,7 +99,7 @@ export type Provedor = {
   chave: { configurada: boolean; origem: "" | "ambiente" | "arquivo"; final: string; url: string; variavel: string } | null;
 };
 export type Preferencias = {
-  provedor: string; modelo: string; esforco: string; paralelismo: number; teto_mensal_usd: number;
+  provedor: string; modelo: string; esforco: string; envio: "texto" | "digitalizados" | "original"; paralelismo: number; teto_mensal_usd: number;
   precos: Record<string, { entrada: number; saida: number }>; janelas: Record<string, number>;
 };
 export type Configuracoes = {
@@ -110,7 +110,7 @@ export type Painel = {
   documentos: number; paginas: number; situacoes: Partial<Record<Situacao, number>>; custo_usd: number; gasto_do_mes_usd: number;
   variaveis: { chave: string; titulo: string; total: number; preenchidas: number; correto: number; parcial: number; incorreto: number }[];
   mapa: { documento_id: string; nome: string; celulas: Record<string, string> }[];
-  comparacao: { dicionario_id: number; versao: number; modelo: string; documentos: number; avaliadas: number; corretas: number }[];
+  comparacao: { dicionario_id: number; versao: number; modelo: string; enviado: "texto" | "original"; documentos: number; avaliadas: number; corretas: number }[];
 };
 export type Regra = { id: number; nome: string; descricao: string; codigo: string; ativa: boolean };
 export type Achado = { documento: string; nome: string; motivo: string };

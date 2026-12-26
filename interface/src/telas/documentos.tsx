@@ -125,7 +125,7 @@ export function Documentos() {
         <button type="button" onClick={() => arquivo.current?.click()} className={`flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed px-6 py-20 text-center ${arrastando ? "border-azul-700 bg-azul-50" : "border-[#b9c5d1] bg-white hover:bg-azul-50"}`}>
           <FileUp className="size-9 text-azul-700" aria-hidden />
           <span className="font-titulo text-xl text-marinho">Solte os PDFs aqui</span>
-          <span className="text-suave">ou clique para escolher. Digitalizados também servem: o texto é reconhecido na sua máquina.</span>
+          <span className="text-suave">ou clique para escolher. Digitalizados também servem.</span>
         </button>
       ) : (
         <div className={`cartao overflow-hidden ${arrastando ? "ring-3 ring-azul-500" : ""}`}>
@@ -156,7 +156,7 @@ export function Documentos() {
                     <td className="py-3 pr-3">
                       {d.extracao ? <Link className="font-medium break-all text-azul-700 hover:underline" to={`/temas/${tema}/revisao/${d.id}`}>{d.nome}</Link>
                         : <a className="font-medium break-all text-azul-700 hover:underline" href={`/api/documentos/${d.id}/pdf`}>{d.nome}</a>}
-                      <p className="text-sm text-suave">{plural(d.paginas, "página", "páginas")} · {bytes(d.tamanho)}{d.origem_texto === "ocr" && " · digitalizado"}{d.origem_texto === "misto" && " · parte digitalizada"}</p>
+                      <p className="text-sm text-suave">{plural(d.paginas, "página", "páginas")} · {bytes(d.tamanho)}{d.origem_texto === "ocr" && " · digitalizado"}{d.origem_texto === "ocr_alheio" && " · digitalizado, com texto de outro programa"}{d.origem_texto === "sem_ocr" && " · digitalizado, sem OCR"}{d.origem_texto === "misto" && " · parte digitalizada"}</p>
                       {d.erro && <p className="mt-1 text-sm text-perigo">{d.erro}</p>}
                     </td>
                     <td className="px-3 py-3"><Selo situacao={d.situacao} />{d.extracao?.cortado && <p className="mt-1 text-sm text-[#8a4a00]">Lido em parte</p>}</td>

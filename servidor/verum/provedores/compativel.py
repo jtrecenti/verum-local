@@ -5,16 +5,39 @@
 
 from __future__ import annotations
 
+import base64
+
+from verum import texto
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
+from verum.provedores.base import (
+    TEMPO_LIMITE,
+    ErroDoProvedor,
+    Pedido,
+    Resposta,
+    cobrados,
+    conferir_paginas,
+    ler_json,
+)
 
 
 def _cliente(c: Credencial):
     from openai import OpenAI
 
     return OpenAI(api_key=c.chave or "sem-chave", base_url=c.url, timeout=TEMPO_LIMITE, max_retries=1)
+
+
+def _conteudo(p: Pedido):
+    """Estes servidores não leem PDF, e os modelos com visão leem imagem: vai uma por página."""
+    if not p.arquivo:
+        return p.mensagem
+    partes: list[dict] = []
+    for i in range(conferir_paginas(p.arquivo, 50)):
+        foto = base64.b64encode(texto.desenhar(p.arquivo, i, largura=1400, formato="JPEG")).decode()
+        partes += [{"type": "text", "text": f"Página {i + 1}:"},
+                   {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{foto}"}}]
+    return [*partes, {"type": "text", "text": p.mensagem}]
 
 
 def chamar(p: Pedido, c: Credencial) -> Resposta:
@@ -29,7 +52,7 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
         }
     r = _cliente(c).chat.completions.create(
         model=p.modelo,
-        messages=[{"role": "system", "content": sistema}, {"role": "user", "content": p.mensagem}],
+        messages=[{"role": "system", "content": sistema}, {"role": "user", "content": _conteudo(p)}],
         **extra,
     )
     with cobrados(r.usage and r.usage.prompt_tokens, r.usage and r.usage.completion_tokens):

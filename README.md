@@ -26,7 +26,7 @@ Abra <http://localhost:8321> e clique em **Carregar exemplos**. Funciona sem cha
 ## O que ele faz
 
 - **Dicionário** de variáveis com versões, montado à mão ou com ajuda da IA.
-- **PDF com texto ou digitalizado.** O reconhecimento de texto roda na sua máquina.
+- **PDF com texto ou digitalizado.** O reconhecimento de texto roda na sua máquina. Se a cópia é ruim, dá para mandar o PDF original ao modelo.
 - **OpenAI, Anthropic, Google** ou um modelo local, com Ollama ou LM Studio.
 - **Custo antes de gastar**, e um teto mensal que para a fila.
 - **Revisão com prova.** O trecho citado aparece marcado na página, e o Verum acusa citação que não existe.
@@ -88,7 +88,7 @@ O guia completo, com o uso em documentos próprios e os erros comuns, está em [
 
 ## Segurança
 
-Não há senha porque só o seu computador alcança o Verum. **Não abra a porta para a rede.** A extração na nuvem envia o texto dos documentos ao provedor. Para não enviar nada, use um [modelo local](https://jtrecenti.github.io/verum-local/usar/chaves-e-modelos/#modelo-no-seu-computador).
+Não há senha porque só o seu computador alcança o Verum. **Não abra a porta para a rede.** A extração na nuvem envia o texto dos documentos ao provedor, ou o PDF, se você escolher. Para não enviar nada, use um [modelo local](https://jtrecenti.github.io/verum-local/usar/chaves-e-modelos/#modelo-no-seu-computador).
 
 ## Contribuir
 

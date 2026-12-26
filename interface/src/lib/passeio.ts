@@ -27,7 +27,7 @@ export const PASSEIOS: Record<string, Passo[]> = {
   ],
   documentos: [
     { alvo: "titulo", titulo: "Os documentos", texto: "Aqui você envia os PDFs e pede a extração." },
-    { alvo: "enviar", titulo: "Envie os PDFs", texto: "Clique aqui ou arraste os arquivos para a tela. Digitalizados também servem: o texto é reconhecido no seu computador." },
+    { alvo: "enviar", titulo: "Envie os PDFs", texto: "Clique aqui ou arraste os arquivos para a tela. Digitalizados também servem." },
     { alvo: "extrair", titulo: "Extraia os dados", texto: "Antes de começar aparecem o modelo e o custo previsto. Nada é gasto sem você confirmar." },
     { alvo: "filtro", titulo: "Encontre um documento", texto: "Busque pelo nome ou filtre pela situação." },
     { alvo: "lista", titulo: "Acompanhe a situação", texto: "Processado quer dizer que os dados já estão prontos para exportar. Revisar é opcional: clique no nome para conferir." },
@@ -55,6 +55,7 @@ export const PASSEIOS: Record<string, Passo[]> = {
     { alvo: "titulo", titulo: "As configurações", texto: "Chaves, modelo, gastos e os seus dados." },
     { alvo: "chaves", titulo: "As chaves de API", texto: "Cole a chave de um provedor e teste. Ela fica só neste computador e não entra nas cópias de segurança." },
     { alvo: "modelo", titulo: "O modelo padrão", texto: "Comece por um barato e suba se o acerto não bastar. O preço aparece aqui, inclusive o de modelos novos." },
+    { alvo: "leitura", titulo: "Com ou sem OCR", texto: "O modelo pode receber o texto reconhecido no seu computador ou o PDF original. Nos digitalizados ruins, o original costuma acertar mais." },
     { alvo: "limites", titulo: "O teto mensal", texto: "Quando o gasto do mês chega nele, a extração para." },
     { alvo: "armazenamento", titulo: "Os seus dados", texto: "Tudo fica numa pasta comum. Baixe a cópia completa de vez em quando e guarde fora deste computador." },
   ],

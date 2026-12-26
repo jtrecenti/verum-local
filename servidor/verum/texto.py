@@ -45,7 +45,7 @@ class Leitura:
     texto: str
     paginas: int
     origem: str
-    """nativo, ocr ou misto"""
+    """nativo, ocr, misto, ocr_alheio ou sem_ocr"""
 
 
 @contextmanager
@@ -86,8 +86,26 @@ def _nativo(arquivo: Path, i: int) -> str:
     return texto.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "").strip()
 
 
-def desenhar(arquivo: Path, i: int, *, largura: int | None = None) -> bytes:
-    """A página ``i`` (de zero) em PNG."""
+def _tem_figura(arquivo: Path, i: int) -> bool:
+    """Falso para página em branco, ou só com uma linha de texto: ali não há o que reconhecer."""
+    with _pdfium, _aberto(arquivo) as doc:
+        return any(o.type != pdfium.raw.FPDF_PAGEOBJ_TEXT for o in _pagina(doc, i).get_objects(max_depth=1))
+
+
+def _e_foto(arquivo: Path, i: int) -> bool:
+    """A página inteira é uma imagem? Se também tem texto, ele veio do OCR de outro programa."""
+    with _pdfium, _aberto(arquivo) as doc:
+        pagina = _pagina(doc, i)
+        area = pagina.get_width() * pagina.get_height()
+        for o in pagina.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
+            x0, y0, x1, y1 = o.get_bounds()
+            if (x1 - x0) * (y1 - y0) > 0.7 * area:
+                return True
+    return False
+
+
+def desenhar(arquivo: Path, i: int, *, largura: int | None = None, formato: str = "PNG") -> bytes:
+    """A página ``i`` (de zero) em imagem."""
     with _pdfium, _aberto(arquivo) as doc:
         if not 0 <= i < len(doc):
             raise IndexError("página inexistente")
@@ -98,7 +116,8 @@ def desenhar(arquivo: Path, i: int, *, largura: int | None = None) -> bytes:
         escala = min(escala, LADO_MAXIMO / max(w, h, 1))
         imagem = pagina.render(scale=escala, grayscale=largura is None).to_pil()
     buf = io.BytesIO()
-    imagem.save(buf, "PNG", compress_level=1)
+    imagem.convert("RGB" if formato == "JPEG" else imagem.mode).save(
+        buf, formato, **({"quality": 85} if formato == "JPEG" else {"compress_level": 1}))
     return buf.getvalue()
 
 
@@ -135,9 +154,10 @@ def onde(arquivo: Path, i: int, trecho: str) -> list[dict[str, float]]:
 
 
 def ocr(imagem: bytes) -> str:
+    # psm 1 percebe a página deitada ou de cabeça para baixo. O 3 leria só lixo, calado.
     try:
         r = subprocess.run(
-            [config().tesseract, "stdin", "stdout", "-l", "por", "--psm", "3"],
+            [config().tesseract, "stdin", "stdout", "-l", "por", "--psm", "1"],
             input=imagem, capture_output=True, timeout=300,
             # uma thread por página, e as páginas em paralelo: rende mais do que o contrário
             env={**os.environ, "OMP_THREAD_LIMIT": "1"},
@@ -166,8 +186,10 @@ def _presta(texto: str) -> bool:
 
 
 def ler(
-    arquivo: Path, *, forcar_ocr: bool = False, parar: Callable[[], bool] = lambda: False
+    arquivo: Path, *, forcar_ocr: bool = False, com_ocr: bool = True,
+    parar: Callable[[], bool] = lambda: False,
 ) -> Leitura:
+    """Sem ``com_ocr``, página que é só imagem fica em branco: quem vai lê-la é o modelo."""
     total = contar_paginas(arquivo)
     paginas: list[str] = []
     para_ocr: list[int] = []
@@ -191,8 +213,16 @@ def ler(
             return i, ""
         return i, ocr(imagem)
 
-    lidas = 0
-    if para_ocr:
+    lidas, por_ler = 0, False
+    if para_ocr and not com_ocr:
+        for i in para_ocr:
+            try:
+                por_ler = _tem_figura(arquivo, i) or _ilegivel(paginas[i]) or por_ler
+            except PaginaRuim:
+                ruins.add(i)
+            if _ilegivel(paginas[i]):
+                paginas[i] = ""
+    elif para_ocr:
         with ThreadPoolExecutor(max_workers=max(1, min(nucleos() - 1, 8))) as grupo:
             for i, texto in grupo.map(uma, para_ocr):
                 # o OCR só substitui se achou mais: página com duas linhas de texto nativo
@@ -200,12 +230,17 @@ def ler(
                 if texto and (_ilegivel(paginas[i]) or _uteis(texto) > _uteis(paginas[i])):
                     paginas[i] = texto
                     lidas += 1
-    if not any(p.strip() for p in paginas):
+    if not por_ler and not any(p.strip() for p in paginas):
         raise PdfRuim("Não encontrei nenhum texto neste PDF, nem com reconhecimento de imagem.")
     for i in ruins:  # quem lê precisa saber que falta um pedaço
         paginas[i] = "(página danificada no arquivo, não foi lida)"
     # se o próprio documento trouxer "[página 3]" escrito, não pode passar por marcador nosso
     limpas = (re.sub(r"\[página (\d+)\]", r"(página \1)", p) for p in paginas)
     texto = "\n\n".join(f"[página {i}]\n{p}" for i, p in enumerate(limpas, 1))
-    origem = "nativo" if not lidas else ("ocr" if lidas == total else "misto")
+    if por_ler:
+        return Leitura(texto, total, "sem_ocr")
+    if not lidas:
+        fotos = any(i not in ruins and _e_foto(arquivo, i) for i in range(total))
+        return Leitura(texto, total, "ocr_alheio" if fotos else "nativo")
+    origem = "ocr" if lidas == total else "misto"
     return Leitura(texto, total, origem)

@@ -99,9 +99,9 @@ function Linha({ v, falha, ativa, aoAtivar, julgar }: { v: Variavel; falha?: Fal
         </div>
       </div>
       {e && (
-        <p className={`mt-1.5 flex gap-1.5 text-sm ${e.conferido ? "text-suave" : "text-[#8a4a00]"}`}>
-          {e.conferido ? <Quote className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
-          <span>“{e.trecho}” <span className="whitespace-nowrap">p. {e.pagina_encontrada ?? e.pagina ?? "?"}</span>{!e.conferido && <><br />Citação não confere: {e.conferencia}.</>}</span>
+        <p className={`mt-1.5 flex gap-1.5 text-sm ${e.conferido || e.sem_texto ? "text-suave" : "text-[#8a4a00]"}`}>
+          {e.conferido || e.sem_texto ? <Quote className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
+          <span>“{e.trecho}” <span className="whitespace-nowrap">p. {e.pagina_encontrada ?? e.pagina ?? "?"}</span>{!e.conferido && <><br />{e.sem_texto ? "Esta página é só imagem. Confira olhando." : `Citação não confere: ${e.conferencia}.`}</>}</span>
         </p>
       )}
       {v.avaliacao?.derivada && <p className="mt-1 text-sm text-suave">Aproveitado da revisão anterior.</p>}
@@ -230,7 +230,7 @@ export function Revisao() {
       {cortado && <Aviso tom="aviso" titulo="O modelo não leu o documento inteiro">Entraram {numero(x.caracteres_usados)} de {numero(x.caracteres_totais)} caracteres. O fim, onde costumam estar as decisões, ficou de fora. Use um modelo com janela maior.</Aviso>}
       <Erro erro={aprovar.error} />
       <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-        <div data-passeio="pagina" className="h-[70vh] min-h-0 xl:h-auto"><PaginaDoPdf documento={documento!} paginas={data.documento.paginas} pagina={pagina} trecho={trecho} aoMudar={(n) => { setPagina(n); }} /></div>
+        <div data-passeio="pagina" className="h-[70vh] min-h-0 xl:h-auto"><PaginaDoPdf documento={documento!} paginas={data.documento.paginas} pagina={pagina} trecho={trecho} original={x.enviado === "original"} aoMudar={(n) => { setPagina(n); }} /></div>
         <section aria-label="Variáveis" className="cartao flex min-h-0 flex-col overflow-hidden">
           <div data-passeio="progresso" className="space-y-2 border-b border-linha px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -242,7 +242,7 @@ export function Revisao() {
             </div>
             <Barra valor={feitas} total={variaveis.length} rotulo="Progresso da revisão" cor="bg-certo" />
             <button type="button" className="text-sm text-azul-700 hover:underline" aria-expanded={detalhes} onClick={() => setDetalhes(!detalhes)}>
-              {x.modelo} · versão {x.versao_dicionario}{x.avisos.length > 0 && ` · ${x.avisos.length} ${x.avisos.length === 1 ? "aviso" : "avisos"}`}
+              {x.modelo}{x.enviado === "original" && " · PDF original"} · versão {x.versao_dicionario}{x.avisos.length > 0 && ` · ${x.avisos.length} ${x.avisos.length === 1 ? "aviso" : "avisos"}`}
             </button>
             {detalhes && (
               <div className="rounded-lg bg-fundo px-3 py-2 text-sm">

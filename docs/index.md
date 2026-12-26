@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 1. **Dicionário.** A lista de variáveis: nome, tipo e uma instrução em português para cada uma.
-2. **Documentos.** O texto é lido na sua máquina. Página digitalizada passa por reconhecimento de texto.
+2. **Documentos.** O texto é lido na sua máquina. Página digitalizada passa por reconhecimento de texto, ou vai inteira ao modelo, se você preferir.
 3. **Extração.** O modelo que você escolheu preenche o dicionário. O custo previsto aparece antes.
 4. **Revisão.** Cada valor pode vir com a página e o trecho de onde saiu. O Verum confere se o trecho existe mesmo.
 5. **Exportação.** Uma linha por documento, com uma aba para cada lista.
@@ -42,7 +42,7 @@ Abra <http://localhost:8321> e clique em **Carregar exemplos**. São cinco proce
 |---|---|
 | PDFs, dicionários, extrações e revisões | Na pasta `verum-dados`, no seu computador |
 | Leitura do PDF e reconhecimento de texto | No seu computador |
-| Extração com OpenAI, Anthropic ou Google | O **texto** do documento vai para o provedor escolhido |
+| Extração com OpenAI, Anthropic ou Google | O **texto** do documento vai para o provedor escolhido. Se você [escolher assim](usar/extracao.md#com-ou-sem-ocr), vai o arquivo PDF |
 | Extração com Ollama ou LM Studio | No seu computador |
 | Preço de um modelo novo | O Verum baixa uma tabela pública. Nada seu vai no pedido |
 | Estatísticas de uso | Não existem |
