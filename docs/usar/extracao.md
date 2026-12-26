@@ -37,7 +37,7 @@ stateDiagram-v2
     state "Pronto para extrair" as P
     state "Na fila" as F
     state "Extraindo" as E
-    state "Falta revisar" as X
+    state "Processado" as X
     state "Em revisão" as R
     state "Revisado" as V
     state "Com erro" as K
@@ -52,6 +52,7 @@ stateDiagram-v2
     K --> F: extrair de novo
     X --> R
     R --> V
+    X --> [*]: revisar é opcional
     V --> [*]
 ```
 

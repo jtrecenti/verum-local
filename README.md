@@ -1,5 +1,5 @@
 <p align="center"><img src="interface/public/icone.svg" width="72" alt=""></p>
-<h1 align="center">Verum Local</h1>
+<h1 align="center">Verum AI</h1>
 <p align="center">De PDF a planilha com IA, no seu computador e com a sua chave.</p>
 <p align="center">
   <a href="https://github.com/jtrecenti/verum-local/actions/workflows/ci.yml"><img src="https://github.com/jtrecenti/verum-local/actions/workflows/ci.yml/badge.svg" alt="Testes"></a>
@@ -56,7 +56,7 @@ Detalhes em [Armazenamento](https://jtrecenti.github.io/verum-local/armazenament
 
 Diga ao seu agente (Claude Code, Codex, Gemini CLI):
 
-> Leia o AGENTS.md de https://github.com/jtrecenti/verum-local, instale o Verum Local e me avise quando eu puder abrir.
+> Leia o AGENTS.md de https://github.com/jtrecenti/verum-local, instale o Verum AI e me avise quando eu puder abrir.
 
 Instalar e provar que funciona, sem chave e sem custo:
 

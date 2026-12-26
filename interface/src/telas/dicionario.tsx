@@ -150,7 +150,7 @@ function EditorJson({ esquema, aoFechar, aoUsar }: { esquema: Esquema; aoFechar:
   };
   return (
     <Dialogo aberto largo titulo="Dicionário em JSON Schema" aoFechar={aoFechar}>
-      <p className="mb-3 text-suave">Copie para outro computador, ou cole aqui um dicionário vindo de fora, inclusive do Verum AI.</p>
+      <p className="mb-3 text-suave">Copie para outro computador, ou cole aqui um dicionário vindo de fora, inclusive da versão em nuvem do Verum.</p>
       <textarea aria-label="JSON do dicionário" spellCheck={false} className="campo h-[45vh] font-mono text-sm" value={texto} onChange={(e) => setTexto(e.target.value)} />
       <div className="mt-3"><Erro erro={validar.error} /></div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -277,10 +277,10 @@ export function Dicionario() {
   return (
     <>
       <Cabecalho titulo="Dicionário" descricao={<>As variáveis que o modelo preenche em cada documento. {versao ? `Versão ${versao.numero}` : "Ainda sem versão salva"} · {plural(contar(campos), "variável", "variáveis")}{mudou && campos.length > 0 && <strong className="text-[#8a4a00]"> · alterações não salvas</strong>}</>}>
-        <Botao onClick={() => setJanela("gerar")}><Sparkles className="size-4" aria-hidden />Montar com IA</Botao>
+        <Botao data-passeio="montar" onClick={() => setJanela("gerar")}><Sparkles className="size-4" aria-hidden />Montar com IA</Botao>
         <Botao onClick={() => setJanela("json")}><Code2 className="size-4" aria-hidden />JSON</Botao>
-        {versoes.data.length > 0 && <Botao onClick={() => setJanela("versoes")}><History className="size-4" aria-hidden />Versões ({versoes.data.length})</Botao>}
-        <Botao estilo="principal" disabled={!mudou || !campos.length} onClick={() => { setTentou(tentou + 1); if (!erros.size) setJanela("salvar"); }}>Salvar versão</Botao>
+        {versoes.data.length > 0 && <Botao data-passeio="versoes" onClick={() => setJanela("versoes")}><History className="size-4" aria-hidden />Versões ({versoes.data.length})</Botao>}
+        <Botao data-passeio="salvar" estilo="principal" disabled={!mudou || !campos.length} onClick={() => { setTentou(tentou + 1); if (!erros.size) setJanela("salvar"); }}>Salvar versão</Botao>
       </Cabecalho>
       <Erro erro={abrir.error} />
       {desfazer && <Aviso className="mb-4"><span className="flex flex-wrap items-center gap-3">{desfazer.oQue}<Botao pequeno onClick={() => { setCampos(desfazer.campos); setRaiz(desfazer.raiz); setDesfazer(null); }}>Desfazer</Botao></span></Aviso>}
@@ -294,7 +294,7 @@ export function Dicionario() {
           </div>
         </Vazio>
       ) : <>
-        <Campos campos={campos} erros={visiveis} acoes={acoes} nivel={0} />
+        <div data-passeio="campos"><Campos campos={campos} erros={visiveis} acoes={acoes} nivel={0} /></div>
         <div className="mt-4 flex gap-2">
           <Botao onClick={() => setCampos([...campos, { ...novoCampo("bloco"), filhos: [novoCampo()] }])}><Plus className="size-4" aria-hidden />Bloco</Botao>
           <Botao onClick={() => setCampos([...campos, { ...novoCampo("lista"), filhos: [novoCampo()] }])}><Plus className="size-4" aria-hidden />Lista (repete)</Botao>

@@ -44,7 +44,7 @@ export function Exportar() {
           try { await baixar(`/temas/${tema}/exportar?formato=${formato}&dicionario_id=${escolhida}&so_revisados=${soRevisados}`); }
           catch (x) { setErro(x); } finally { setOcupado(false); }
         }}>
-          <fieldset>
+          <fieldset data-passeio="formato">
             <legend className="mb-1 font-medium text-marinho">Formato</legend>
             <div className="space-y-2">{FORMATOS.map((f) => (
               <label key={f.id} className="flex cursor-pointer items-baseline gap-3 rounded-lg border border-linha px-3 py-2.5 has-checked:border-azul-700 has-checked:bg-azul-50">
@@ -53,12 +53,12 @@ export function Exportar() {
               </label>))}
             </div>
           </fieldset>
-          <Campo rotulo="Versão do dicionário" dica="As colunas dependem da versão, por isso cada arquivo traz uma só.">
+          <div data-passeio="versao"><Campo rotulo="Versão do dicionário" dica="As colunas dependem da versão, por isso cada arquivo traz uma só.">
             {(id, d) => <select id={id} aria-describedby={d} className="campo" value={escolhida} onChange={(e) => setVersao(e.target.value)}>
               {comDados.map((v) => <option key={v.id} value={v.id}>Versão {v.numero}{v.ativo ? " (ativa)" : ""} · {plural(v.extracoes, "extração", "extrações")}</option>)}
             </select>}
-          </Campo>
-          <label className="flex items-center gap-2.5"><input type="checkbox" checked={soRevisados} onChange={(e) => setSoRevisados(e.target.checked)} /> Só documentos com a revisão completa</label>
+          </Campo></div>
+          <label data-passeio="so-revisados" className="flex items-center gap-2.5"><input type="checkbox" checked={soRevisados} onChange={(e) => setSoRevisados(e.target.checked)} /> Só documentos com a revisão completa</label>
           <Erro erro={erro} />
           <Botao type="submit" estilo="principal" ocupado={ocupado}><Download className="size-4" aria-hidden />Baixar arquivo</Botao>
         </form>

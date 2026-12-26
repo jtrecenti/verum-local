@@ -34,6 +34,14 @@ class Config(BaseSettings):
     compativel_chave: str = ""
     no_docker: bool = False
 
+    buscar_precos: bool = True
+    """Baixar a tabela pública de preços quando aparece um modelo desconhecido."""
+
+    precos_urls: str = (
+        "https://models.dev/api.json "
+        "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+    )
+
     @property
     def hosts_aceitos(self) -> set[str]:
         extras = {h.strip().lower() for h in self.hosts.split(",") if h.strip()}

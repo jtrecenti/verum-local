@@ -217,11 +217,11 @@ export function Revisao() {
   return (
     <div className="flex flex-col gap-4 xl:h-[calc(100vh-3.5rem)]">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0" data-passeio="titulo">
           <Link to={`/temas/${tema}/documentos`} className="mb-0.5 inline-flex items-center gap-1 text-sm text-azul-700 hover:underline"><ArrowLeft className="size-4" aria-hidden />Documentos</Link>
           <h1 className="text-xl leading-tight break-all">{data.documento.nome}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" data-passeio="vizinhos">
           <Botao pequeno disabled={!vizinho(-1)} onClick={() => ir(`/temas/${tema}/revisao/${vizinho(-1)!.id}`)}><ChevronLeft className="size-4" aria-hidden />Anterior</Botao>
           <span className="text-sm text-suave">{posicao + 1} de {extraidos.length}</span>
           <Botao pequeno disabled={!vizinho(1)} onClick={() => ir(`/temas/${tema}/revisao/${vizinho(1)!.id}`)}>Próximo<ChevronRight className="size-4" aria-hidden /></Botao>
@@ -230,9 +230,9 @@ export function Revisao() {
       {cortado && <Aviso tom="aviso" titulo="O modelo não leu o documento inteiro">Entraram {numero(x.caracteres_usados)} de {numero(x.caracteres_totais)} caracteres. O fim, onde costumam estar as decisões, ficou de fora. Use um modelo com janela maior.</Aviso>}
       <Erro erro={aprovar.error} />
       <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-        <div className="h-[70vh] min-h-0 xl:h-auto"><PaginaDoPdf documento={documento!} paginas={data.documento.paginas} pagina={pagina} trecho={trecho} aoMudar={(n) => { setPagina(n); }} /></div>
+        <div data-passeio="pagina" className="h-[70vh] min-h-0 xl:h-auto"><PaginaDoPdf documento={documento!} paginas={data.documento.paginas} pagina={pagina} trecho={trecho} aoMudar={(n) => { setPagina(n); }} /></div>
         <section aria-label="Variáveis" className="cartao flex min-h-0 flex-col overflow-hidden">
-          <div className="space-y-2 border-b border-linha px-4 py-3">
+          <div data-passeio="progresso" className="space-y-2 border-b border-linha px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p data-testid="progresso"><strong>{feitas}</strong> de {variaveis.length} revisadas</p>
               <div className="flex items-center gap-3">
@@ -251,7 +251,7 @@ export function Revisao() {
               </div>
             )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div data-passeio="variaveis" className="min-h-0 flex-1 overflow-y-auto">
             {[...grupos].map(([grupo, itens]) => (
               <div key={grupo}>
                 <h2 className="sticky top-0 z-10 border-y border-linha bg-fundo px-4 py-1.5 text-base">{itens[0]![0].grupo_titulo || rotuloDoGrupo(grupo)}</h2>
@@ -260,7 +260,7 @@ export function Revisao() {
             ))}
             {!grupos.size && <p className="p-10 text-center text-suave">Tudo revisado neste documento.</p>}
           </div>
-          <p className="hidden border-t border-linha px-4 py-2 text-sm text-suave lg:block">Teclado: <kbd>↑</kbd> <kbd>↓</kbd> andam, <kbd>C</kbd> correto, <kbd>P</kbd> parcial, <kbd>I</kbd> incorreto.</p>
+          <p data-passeio="teclado" className="hidden border-t border-linha px-4 py-2 text-sm text-suave lg:block">Teclado: <kbd>↑</kbd> <kbd>↓</kbd> andam, <kbd>C</kbd> correto, <kbd>P</kbd> parcial, <kbd>I</kbd> incorreto.</p>
         </section>
       </div>
       <Dialogo aberto={aprovando} titulo="Aprovar as que faltam?" aoFechar={() => setAprovando(false)}>

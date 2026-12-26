@@ -40,7 +40,7 @@ test("modelo na própria máquina, do endereço ao dado extraído", async ({ pag
     falso.responder(401, "bad key");
     await page.goto(`/temas/${id}/documentos`);
     await page.getByRole("button", { name: "Extrair dados" }).click();
-    await expect(page.getByRole("dialog").getByText("Não sei o preço deste modelo")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("Não achei o preço deste modelo")).toBeVisible();
     await page.getByRole("button", { name: "Extrair 1 documento" }).click();
     await expect(page.getByText(/recusou a chave de API/)).toBeVisible();
     await expect(page.getByText("Com erro", { exact: true })).toBeVisible();
@@ -50,7 +50,7 @@ test("modelo na própria máquina, do endereço ao dado extraído", async ({ pag
     falso.responder(200, { caso: { cidade: "Serra Clara", anos: "14 anos" } });
     await page.getByRole("button", { name: "Extrair dados" }).click();
     await page.getByRole("button", { name: "Extrair 1 documento" }).click();
-    await expect(page.getByText("Falta revisar", { exact: true })).toBeVisible();
+    await expect(page.getByText("Processado", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "a.pdf" }).click();
     await expect(page.locator('[data-caminho="caso.cidade"]')).toContainText("Serra Clara");
     await expect(page.locator('[data-caminho="caso.anos"]')).toContainText("14");

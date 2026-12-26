@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export VERUM_PORTA=${VERUM_PORTA_DE_TESTE:-8398}
 TRABALHO=$(mktemp -d)
 export VERUM_PASTA=$TRABALHO/dados
-export OPENAI_API_KEY='' ANTHROPIC_API_KEY='' GEMINI_API_KEY='' VERUM_COMPATIVEL_URL='' VERUM_COMPATIVEL_CHAVE=''
+export VERUM_BUSCAR_PRECOS=false OPENAI_API_KEY='' ANTHROPIC_API_KEY='' GEMINI_API_KEY='' VERUM_COMPATIVEL_URL='' VERUM_COMPATIVEL_CHAVE=''
 API=http://127.0.0.1:$VERUM_PORTA/api
 c() { docker compose -p verum-teste --env-file /dev/null "$@"; }
 limpar() { c down -v --remove-orphans >/dev/null 2>&1 || true; docker rm -f verum-solto >/dev/null 2>&1 || true; rm -rf "$TRABALHO"; }

@@ -1,10 +1,10 @@
-# Conferência e exportação
+# Inconsistências e exportação
 
 ## Regras
 
 Uma regra procura contradições que o modelo não percebe, como uma denúncia anterior ao crime. Ela roda sobre todos os documentos extraídos, sem chamar a IA e sem custo.
 
-![Conferência acusando uma contradição](../imagens/conferencia.png)
+![Inconsistências acusando uma contradição](../imagens/inconsistencias.png)
 
 Clique em **Nova regra** e descreva a contradição em português. O modelo escreve o código, você testa e salva. Também dá para escrever à mão:
 
@@ -26,7 +26,7 @@ A função recebe os dados do documento, já com as suas correções. Ela devolv
 | `vazio(x)` | Verdadeiro para vazio, "não consta", "sem informação" |
 | `simples(x)` | Texto sem acento e em minúsculas, para comparar |
 
-O código roda [isolado](../desenvolvimento/seguranca.md#regras-de-conferencia): sem acesso a arquivos, rede ou chaves.
+O código roda [isolado](../desenvolvimento/seguranca.md#regras-de-inconsistencia): sem acesso a arquivos, rede ou chaves.
 
 Uma regra que falha ao rodar aparece como erro e não conta como "nenhuma contradição".
 

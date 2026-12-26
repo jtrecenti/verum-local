@@ -1,14 +1,16 @@
 """Modelos sugeridos e preços.
 
 Preço em dólares por milhão de tokens, das páginas oficiais (links em ``FONTES``),
-conferidos em ``CONFERIDO_EM``. Preço muda: a pessoa pode corrigir na tela, e modelo
-fora daqui funciona do mesmo jeito, só aparece sem custo até alguém informar o preço.
+conferidos em ``CONFERIDO_EM``. Preço muda: a pessoa pode corrigir na tela. Modelo fora
+daqui funciona do mesmo jeito, com o preço da tabela pública (``precos.py``).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+
+from verum import precos as publicos
 
 CONFERIDO_EM = "2026-12-22"
 FONTES = {
@@ -75,7 +77,10 @@ def janela(provedor: str, id_: str, janelas: dict | None = None) -> int:
     if ajustada:
         return int(ajustada)
     m = modelo(provedor, id_)
-    return m.janela if m else JANELA_PADRAO.get(provedor, 100_000)
+    if m:
+        return m.janela
+    achado = publicos.achar(provedor, id_) or {}
+    return achado.get("janela") or JANELA_PADRAO.get(provedor, 100_000)
 
 
 def faixa(provedor: str, id_: str, tokens: int, quando: date | None = None,
@@ -84,10 +89,14 @@ def faixa(provedor: str, id_: str, tokens: int, quando: date | None = None,
     if ajustado:
         return Faixa(float(ajustado["entrada"]), float(ajustado["saida"]))
     m = modelo(provedor, id_)
-    if not m:
+    if m:
+        faixas = m.faixas
+    elif achado := publicos.achar(provedor, id_):
+        faixas = tuple(Faixa(e, s, acima) for acima, e, s in achado["faixas"])
+    else:
         return None
     quando = quando or date.today()
-    validas = [f for f in m.faixas if f.desde <= quando and tokens >= f.acima_de]
+    validas = [f for f in faixas if f.desde <= quando and tokens >= f.acima_de]
     return max(validas, key=lambda f: (f.desde, f.acima_de)) if validas else None
 
 

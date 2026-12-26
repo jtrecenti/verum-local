@@ -4,7 +4,7 @@ Esta página é para agentes como Claude Code, Codex e Gemini CLI. Eles consegue
 
 ## O que pedir ao agente
 
-> Instale o Verum Local seguindo https://jtrecenti.github.io/verum-local/para-llms/ e me avise quando eu puder abrir. Depois me ajude a montar um dicionário para os PDFs da pasta `~/acordaos`.
+> Instale o Verum AI seguindo https://jtrecenti.github.io/verum-local/para-llms/ e me avise quando eu puder abrir. Depois me ajude a montar um dicionário para os PDFs da pasta `~/acordaos`.
 
 ## Instruções para o agente
 

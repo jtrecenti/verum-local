@@ -21,10 +21,10 @@ export function Botao({ estilo = "normal", ocupado, pequeno, className = "", chi
 }
 
 export function Cabecalho({ titulo, descricao, children }: { titulo: string; descricao?: ReactNode; children?: ReactNode }) {
-  useEffect(() => { document.title = `${titulo} · Verum Local`; }, [titulo]);
+  useEffect(() => { document.title = `${titulo} · Verum AI`; }, [titulo]);
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
+      <div data-passeio="titulo">
         <h1 className="text-[1.75rem] leading-tight">{titulo}</h1>
         {descricao && <p className="mt-1 max-w-2xl text-suave">{descricao}</p>}
       </div>

@@ -5,6 +5,15 @@ import { expect, test } from "./base";
 test("da primeira abertura à planilha", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "De PDF a planilha, no seu computador" })).toBeVisible();
+
+  await test.step("o tutorial da tela inicial", async () => {
+    await page.getByRole("button", { name: "Tutorial desta tela" }).click();
+    const d = page.getByTestId("passeio");
+    await expect(d.getByRole("heading", { name: "Boas-vindas ao Verum AI" })).toBeVisible();
+    for (let i = 1; i < 5; i++) { await d.getByRole("button", { name: "Próximo" }).click(); await expect(d.getByText(`${i + 1} de 5`)).toBeVisible(); await expect(page.getByTestId("passeio-luz")).toBeVisible(); }
+    await d.getByRole("button", { name: "Concluir" }).click();
+    await expect(d).toHaveCount(0);
+  });
   await page.getByRole("button", { name: "Carregar exemplos" }).click();
 
   await test.step("extrair", async () => {
@@ -15,7 +24,7 @@ test("da primeira abertura à planilha", async ({ page }) => {
     await expect(d.getByText("Não é IA")).toBeVisible();
     await expect(d.getByTestId("custo")).toHaveText("US$ 0");
     await d.getByRole("button", { name: "Extrair 5 documentos" }).click();
-    await expect(page.getByText("Falta revisar", { exact: true })).toHaveCount(5);
+    await expect(page.getByText("Processado", { exact: true })).toHaveCount(5);
   });
 
   await test.step("revisar com a página ao lado", async () => {
@@ -63,7 +72,7 @@ test("da primeira abertura à planilha", async ({ page }) => {
   });
 
   await test.step("a regra acha a contradição plantada no exemplo", async () => {
-    await page.getByRole("link", { name: "Conferência" }).click();
+    await page.getByRole("link", { name: "Inconsistências" }).click();
     await expect(page.getByText("1 possível contradição em 5 documentos")).toBeVisible();
     await expect(page.getByText("A denúncia não pode ser anterior ao crime. Diferença de 104 dias.")).toBeVisible();
   });

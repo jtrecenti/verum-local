@@ -31,17 +31,17 @@ export function Inicio() {
         <section className="flex flex-wrap items-center justify-between gap-4 p-6">
           <div className="max-w-md"><h2 className="text-lg">Conhecer com exemplos</h2>
             <p className="text-suave">Cinco processos fictícios e um dicionário pronto. Não precisa de chave e não gasta nada.</p></div>
-          <Botao estilo="principal" ocupado={exemplos.isPending} onClick={() => exemplos.mutate()}>Carregar exemplos</Botao>
+          <Botao data-passeio="exemplos" estilo="principal" ocupado={exemplos.isPending} onClick={() => exemplos.mutate()}>Carregar exemplos</Botao>
         </section>
         <section className="flex flex-wrap items-center justify-between gap-4 p-6">
           <div className="max-w-md"><h2 className="text-lg">Começar com os meus documentos</h2>
             <p className="text-suave">Crie um tema, monte o dicionário e envie os PDFs.</p></div>
-          <Botao onClick={() => setCriando(true)}>Criar um tema</Botao>
+          <Botao data-passeio="criar-tema" onClick={() => setCriando(true)}>Criar um tema</Botao>
         </section>
         <section className="flex flex-wrap items-center justify-between gap-4 p-6">
           <div className="max-w-md"><h2 className="text-lg">{temChave ? "Chave de IA configurada" : "Configurar a chave de IA"}</h2>
             <p className="text-suave">{temChave ? "Você pode trocar o modelo quando quiser." : "OpenAI, Anthropic, Google, ou um modelo rodando na sua máquina. Pode ficar para depois."}</p></div>
-          <Botao onClick={() => ir("/configuracoes")}>{temChave ? "Ver configurações" : "Configurar"}</Botao>
+          <Botao data-passeio="chave" onClick={() => ir("/configuracoes")}>{temChave ? "Ver configurações" : "Configurar"}</Botao>
         </section>
       </div>
       <div className="mt-4"><Erro erro={exemplos.error} /></div>

@@ -17,7 +17,7 @@ export function Ajuda() {
   return (
     <>
       <Cabecalho titulo="Ajuda" descricao={<>A documentação completa está em <a className="text-azul-700 underline" href={DOCS} target="_blank" rel="noreferrer">{DOCS.replace("https://", "")}</a>. A API está descrita em <a className="text-azul-700 underline" href="/api/docs" target="_blank" rel="noreferrer">/api/docs</a>.</>} />
-      <div className="cartao max-w-3xl divide-y divide-linha">
+      <div data-passeio="perguntas" className="cartao max-w-3xl divide-y divide-linha">
         {PERGUNTAS.map(([p, r]) => <details key={p} className="group px-5 py-4"><summary className="font-medium text-marinho">{p}</summary><p className="mt-2">{r}</p></details>)}
       </div>
     </>

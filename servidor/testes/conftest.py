@@ -20,6 +20,7 @@ def pastas(tmp_path, monkeypatch):
         monkeypatch.delenv(nome, raising=False)
     monkeypatch.setenv("VERUM_DADOS", str(tmp_path / "dados"))
     monkeypatch.setenv("VERUM_SEGREDOS", str(tmp_path / "segredos"))
+    monkeypatch.setenv("VERUM_BUSCAR_PRECOS", "false")  # teste não usa a internet
     config.cache_clear()
     banco.esquecer_engine()
     yield tmp_path

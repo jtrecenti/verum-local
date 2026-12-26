@@ -1,6 +1,6 @@
-# Verum Local
+# Verum AI
 
-O Verum Local transforma uma pilha de PDFs em planilha. Você diz o que quer saber de cada documento, um modelo de IA preenche, você confere com a página ao lado e exporta.
+O Verum AI transforma uma pilha de PDFs em planilha. Você diz o que quer saber de cada documento, um modelo de IA preenche, você confere com a página ao lado e exporta.
 
 Ele roda no seu computador, sem cadastro e sem senha. A chave de IA é sua, e os documentos ficam numa pasta sua.
 
@@ -44,6 +44,7 @@ Abra <http://localhost:8321> e clique em **Carregar exemplos**. São cinco proce
 | Leitura do PDF e reconhecimento de texto | No seu computador |
 | Extração com OpenAI, Anthropic ou Google | O **texto** do documento vai para o provedor escolhido |
 | Extração com Ollama ou LM Studio | No seu computador |
+| Preço de um modelo novo | O Verum baixa uma tabela pública. Nada seu vai no pedido |
 | Estatísticas de uso | Não existem |
 
 Se os documentos são sigilosos, veja [como usar um modelo local](usar/chaves-e-modelos.md#modelo-no-seu-computador).

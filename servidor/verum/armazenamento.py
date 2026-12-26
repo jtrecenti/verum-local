@@ -38,7 +38,7 @@ TAMANHO_MAXIMO = 500 * 1024 * 1024
 FOLGA_DE_DISCO = 500 * 1024 * 1024
 _ID = re.compile(r"^[0-9a-f]{12}$")
 
-LEIA_ME = """VERUM LOCAL - PASTA DE DADOS
+LEIA_ME = """VERUM AI - PASTA DE DADOS
 
 Esta pasta guarda tudo: documentos, dicionários, extrações e revisões.
 Ela é sua e fica no seu computador. Apagar ou recriar o contêiner não mexe nela.

@@ -2,9 +2,9 @@
 
 ## O que orientou a primeira versão
 
-O Verum nasceu como plataforma em nuvem, para equipes. O Verum Local reescreve a ideia para uma pessoa no próprio computador.
+O Verum nasceu como plataforma em nuvem, para equipes. Esta versão reescreve a ideia para uma pessoa no próprio computador.
 
-| Na nuvem | No Verum Local |
+| Na nuvem | Nesta versão |
 |---|---|
 | Login, papéis e organizações | Nada disso |
 | Chaves da plataforma | Chave da pessoa |
@@ -29,7 +29,7 @@ O armazenamento veio primeiro porque é o que não dá para consertar depois.
 - OpenAI, Anthropic, Google e servidores compatíveis
 - Custo previsto e teto mensal
 - Revisão com a página ao lado e citação conferida
-- Regras de conferência
+- Regras de inconsistência
 - Excel, CSV e JSON
 - Cópias automáticas, cópia completa e restauração
 - Linha de comando e API
