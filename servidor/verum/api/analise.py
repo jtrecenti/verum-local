@@ -76,17 +76,17 @@ def painel(id_: int, dicionario_id: int | None = None) -> dict:
 
         # todas as extrações, não só a última: é a comparação entre versões e modelos
         comparacao = [
-            {"dicionario_id": d, "versao": n, "modelo": m, "documentos": docs_, "avaliadas": total,
+            {"dicionario_id": d, "versao": n, "modelo": m, "enviado": env, "documentos": docs_, "avaliadas": total,
              "corretas": certas or 0}
-            for d, n, m, docs_, total, certas in s.execute(
-                select(Dicionario.id, Dicionario.numero, Extracao.modelo,
+            for d, n, m, env, docs_, total, certas in s.execute(
+                select(Dicionario.id, Dicionario.numero, Extracao.modelo, Extracao.enviado,
                        func.count(Extracao.documento_id.distinct()), func.count(Avaliacao.caminho),
                        func.sum(Avaliacao.resultado == "correto"))
                 .select_from(Extracao).join(Dicionario)
                 .join(Avaliacao, Avaliacao.extracao_id == Extracao.id)
                 .where(Dicionario.tema_id == id_)
-                .group_by(Dicionario.id, Dicionario.numero, Extracao.modelo)
-                .order_by(Dicionario.numero.desc(), Extracao.modelo)
+                .group_by(Dicionario.id, Dicionario.numero, Extracao.modelo, Extracao.enviado)
+                .order_by(Dicionario.numero.desc(), Extracao.modelo, Extracao.enviado)
             )
         ]
         custo = s.scalar(
@@ -233,7 +233,7 @@ def exportar(
                 "versao_dicionario": d.numero,
                 "situacao_revisao": "completa" if completo else ("parcial" if n else "não revisado"),
                 "variaveis_avaliadas": n, "variaveis_total": e.total_variaveis,
-                "texto_lido_pct": round(100 * e.caracteres_usados / max(e.caracteres_totais, 1), 1),
+                "enviado_como": "PDF original" if e.enviado == "original" else "texto", "texto_lido_pct": round(100 * e.caracteres_usados / max(e.caracteres_totais, 1), 1),
                 "avisos": e.avisos, "tokens_entrada": e.tokens_entrada, "tokens_saida": e.tokens_saida,
                 "custo_usd": e.custo_usd, "extraido_em": e.criado_em, "saida": corrigida(e),
             })

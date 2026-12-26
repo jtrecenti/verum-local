@@ -19,7 +19,36 @@ flowchart LR
     O --> M
 ```
 
-A decisão é por página: um processo com partes digitalizadas funciona. Tudo acontece no seu computador.
+A decisão é por página: um processo com partes digitalizadas funciona. Página deitada ou de cabeça para baixo é endireitada. Tudo acontece no seu computador.
+
+## Com ou sem OCR
+
+Em **Configurações**, **Leitura dos documentos**, você escolhe o que o modelo recebe:
+
+| Opção | Digitalizados | PDFs com texto |
+|---|---|---|
+| **Só o texto, com OCR** (padrão) | Texto reconhecido no seu computador | Texto do PDF |
+| **PDF original nos digitalizados, sem OCR** | O arquivo PDF | Texto do PDF |
+| **PDF original em todos** | O arquivo PDF | O arquivo PDF |
+
+Se a digitalização é limpa, o OCR basta e custa menos. Se é ruim, mande o original. Testamos os dois modos com quatro modelos, da OpenAI, da Anthropic e do Google, em 26/12/2026:
+
+| Documento | Com OCR | PDF original |
+|---|---:|---:|
+| Processo fictício impresso e digitalizado mal: torto, em baixa resolução ou deitado | 57 de 72 (79%) | 72 de 72 |
+| Quatro folhas de um inquérito de 1968, com datilografia apagada, tabelas e anotações à mão | 27 de 112 (24%) | 83 de 112 (74%) |
+
+O teste é pequeno e as folhas são difíceis. Mesmo no original, o número escrito à mão no alto da folha foi o que mais falhou. Nos modelos baratos, o original custou até três vezes mais, ainda abaixo de um centavo de dólar por documento.
+
+O que muda com o PDF original:
+
+- O arquivo inteiro vai ao provedor, com as imagens. O nome do arquivo não vai.
+- O modelo precisa aceitar PDF, em arquivos de até 45 MB. A Anthropic aceita até 600 páginas, e o Google, até 1.000.
+- Em página que é só imagem, a citação não pode ser conferida nem marcada. A revisão avisa, e você confere olhando.
+- Num [servidor compatível](chaves-e-modelos.md#modelo-no-seu-computador), cada página vai como imagem, até 50 páginas. O modelo precisa enxergar imagens.
+- Muitos PDFs de tribunal são digitalizados que já trazem o texto de outro programa. Eles também contam como digitalizados.
+
+A escolha vale para as próximas extrações. O Painel compara os dois modos quando há revisão nos dois. Para testar num documento só, use `verum extrair --documento ID --envio original`.
 
 ## Extrair
 
@@ -65,6 +94,7 @@ Quando algo dá errado, o que acontece depende do motivo:
 | Teto mensal atingido | Para antes do próximo documento |
 | Dicionário complexo demais para o provedor | Divide o dicionário e lê o documento mais de uma vez. Se parar no meio, retoma sem pagar de novo pelas partes prontas |
 | Resposta fora do formato | Tenta mais uma vez e marca o documento com erro. As duas são cobradas |
+| O PDF é grande demais para ir como original | Marca o documento, antes de gastar |
 | O texto lido sumiu da pasta | Lê o PDF de novo antes de extrair |
 | Uma página do PDF está danificada | Lê as outras e avisa o modelo de que falta aquela |
 | Erro só naquele documento | Marca o documento e segue |

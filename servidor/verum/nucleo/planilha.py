@@ -36,7 +36,7 @@ Tabela = tuple[str, list[str], list[list[Any]]]
 
 METADADOS = [
     "arquivo", "documento", "paginas", "modelo", "versao_dicionario", "situacao_revisao",
-    "variaveis_avaliadas", "variaveis_total", "texto_lido_pct", "avisos",
+    "variaveis_avaliadas", "variaveis_total", "enviado_como", "texto_lido_pct", "avisos",
     "tokens_entrada", "tokens_saida", "custo_usd", "extraido_em",
 ]
 

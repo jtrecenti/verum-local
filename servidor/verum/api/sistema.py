@@ -30,7 +30,7 @@ from verum import (
 from verum.api.comum import Corpo
 from verum.config import config
 from verum.fila import fila
-from verum.modelos import Documento, Tema
+from verum.modelos import Documento, Tarefa, Tema
 
 rotas = APIRouter(tags=["sistema"])
 estado: dict[str, str] = {"aviso": ""}
@@ -45,6 +45,8 @@ class Preferencias(Corpo):
     provedor: Literal["", "openai", "anthropic", "gemini", "compativel", "demo"] | None = None
     modelo: str | None = Field(None, max_length=120)
     esforco: Literal["", "low", "medium", "high"] | None = None
+    envio: Literal["texto", "digitalizados", "original"] | None = Field(
+        None, description="texto (com OCR), digitalizados (só eles vão como PDF, sem OCR) ou original (todos)")
     paralelismo: int | None = Field(None, ge=1, le=16)
     teto_mensal_usd: float | None = Field(None, ge=0, description="0 desliga o teto")
     precos: dict[str, Preco] | None = None
@@ -104,8 +106,14 @@ def ver_preco(provedor: str, modelo: str) -> dict:
 def mudar_configuracoes(c: Preferencias) -> dict:
     novas: dict[str, Any] = {k: v for k, v in c.model_dump().items() if v is not None}
     with banco.escrever() as s:
+        antes = preferencias.todas(s)["envio"]
         preferencias.mudar(s, novas)
         s.flush()
+        if novas.get("envio", "texto") not in ("texto", antes):
+            # o digitalizado em que o OCR não achou nada é justo o que o PDF original salva
+            for d in s.scalars(select(Documento).where(Documento.situacao_texto == "erro")):
+                d.situacao_texto, d.erro_texto = "aguardando", ""
+                s.add(Tarefa(tipo="texto", documento_id=d.id))
         saida = preferencias.todas(s)
     fila.acordar()
     return saida

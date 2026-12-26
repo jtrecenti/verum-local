@@ -35,6 +35,7 @@ verum exportar --tema 1 --formato xlsx --saida /dados/dados.xlsx   # aparece em 
 | `extrair ... --documento ID` | Só estes. Pode repetir |
 | `extrair ... --todos` | Refaz também os já extraídos |
 | `extrair ... --provedor P --modelo M` | Usa outro modelo só desta vez |
+| `extrair ... --envio texto\|digitalizados\|original` | O que o modelo recebe, [só desta vez](../usar/extracao.md#com-ou-sem-ocr) |
 | `esperar [--limite SEGUNDOS]` | Espera a fila esvaziar |
 | `exportar --tema T --formato xlsx\|csv\|json --saida ARQ` | Exporta. `-` escreve na saída padrão |
 | `exportar ... --so-revisados` | Só os documentos com a revisão completa |

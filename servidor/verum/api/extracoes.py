@@ -13,7 +13,7 @@ from verum import banco, catalogo, gastos, precos, preferencias, provedores
 from verum.api.comum import Corpo, buscar, iso
 from verum.api.documentos import situacoes
 from verum.api.temas import dicionario_ativo
-from verum.extrair import estimar_tokens
+from verum.extrair import estimar_tokens, vai_original
 from verum.fila import ABERTAS, fila, interromper, ultima_extracao
 from verum.modelos import Avaliacao, Dicionario, Documento, Extracao, Lote, Tarefa, Tema, agora
 from verum.nucleo import esquema as esq
@@ -33,6 +33,7 @@ class PedidoDeLote(Corpo):
     provedor: str | None = None
     modelo: str | None = None
     esforco: Literal["", "low", "medium", "high"] | None = None
+    envio: Literal["texto", "digitalizados", "original"] | None = None
 
 
 class Julgamento(Corpo):
@@ -63,6 +64,7 @@ def _preparar(s: Session, p: PedidoDeLote) -> tuple[list[Documento], Dicionario,
     prefs["provedor"] = p.provedor or prefs["provedor"]
     prefs["modelo"] = p.modelo or prefs["modelo"]
     prefs["esforco"] = prefs["esforco"] if p.esforco is None else p.esforco
+    prefs["envio"] = p.envio or prefs["envio"]
     if not prefs["provedor"] or not prefs["modelo"]:
         raise HTTPException(409, "Escolha um modelo de IA em Configurações, ou informe provedor e modelo.")
     if prefs["provedor"] not in provedores.ADAPTADORES:
@@ -97,21 +99,35 @@ def estimar(p: PedidoDeLote) -> dict:
         provedor, modelo = prefs["provedor"], prefs["modelo"]
         janela = catalogo.janela(provedor, modelo, prefs["janelas"])
         # com extrações iguais já feitas, a conta sai do que elas custaram de verdade
-        n, chars, entrada, saida = s.execute(
-            select(func.count(), func.sum(Extracao.caracteres_usados), func.sum(Extracao.tokens_entrada),
-                   func.avg(Extracao.tokens_saida))
-            .where(Extracao.dicionario_id == d.id, Extracao.modelo == modelo)
-        ).one()
-        medido = bool(n and n >= 3 and chars)
+        medidas = {
+            enviado: (chars, pags, entrada, saida)
+            for enviado, n, chars, pags, entrada, saida in s.execute(
+                select(Extracao.enviado, func.count(), func.sum(Extracao.caracteres_usados),
+                       func.sum(Documento.paginas), func.sum(Extracao.tokens_entrada),
+                       func.avg(Extracao.tokens_saida))
+                .join(Documento)
+                .where(Extracao.dicionario_id == d.id, Extracao.modelo == modelo)
+                .group_by(Extracao.enviado)
+            ) if n >= 3 and chars and pags
+        }
+        originais = 0
+        medido = True
         custo: float | None = 0.0
         tokens = 0
         for doc in docs:
             limite = int(janela * CARACTERES_POR_TOKEN)
-            caracteres = min(doc.caracteres or doc.paginas * 2_500, limite)
-            if medido:
-                ent, sai = int(caracteres * entrada / chars), int(saida)
+            original = vai_original(prefs["envio"], provedor, doc.origem_texto)
+            originais += original
+            # sem OCR ainda, o texto guardado não diz o tamanho do que vai ser lido
+            sabido = doc.caracteres if doc.origem_texto != "sem_ocr" else 0
+            caracteres = min(sabido or doc.paginas * 2_500, limite)
+            if m := medidas.get("original" if original else "texto"):
+                chars, pags, entrada, saida = m
+                ent = int(doc.paginas * entrada / pags if original else caracteres * entrada / chars)
+                sai = int(saida)
             else:
-                ent, sai = estimar_tokens(d.esquema, caracteres, provedor)
+                medido = False
+                ent, sai = estimar_tokens(d.esquema, caracteres, provedor, paginas=doc.paginas if original else 0)
             preco = catalogo.custo(provedor, modelo, ent, sai, precos=prefs["precos"])
             custo = None if custo is None or preco is None else custo + preco
             tokens += ent + sai
@@ -119,7 +135,7 @@ def estimar(p: PedidoDeLote) -> dict:
         return {
             "documentos": len(docs), "provedor": provedor, "modelo": modelo,
             "versao_dicionario": d.numero, "tokens": tokens, "custo_usd": custo,
-            "base": "medido" if medido else "estimado",
+            "originais": originais, "base": "medido" if medido and docs else "estimado",
             "leituras_por_documento": esq.leituras_por_documento(d.esquema, provedor),
             "gasto_do_mes_usd": gasto, "teto_mensal_usd": teto,
             "passa_do_teto": bool(teto and custo and gasto + custo > teto),
@@ -141,7 +157,7 @@ def criar_lote(p: PedidoDeLote) -> dict:
             raise HTTPException(409, "Não há documentos para extrair nesta seleção. Os já extraídos, mesmo com um dicionário "
                                 "anterior, só são refeitos se você pedir (na tela, marque-os; no terminal, --todos).")
         lote = Lote(tema_id=p.tema_id, dicionario_id=d.id, provedor=prefs["provedor"],
-                    modelo=prefs["modelo"], esforco=prefs["esforco"])
+                    modelo=prefs["modelo"], esforco=prefs["esforco"], envio=prefs["envio"])
         s.add(lote)
         s.flush()
         s.add_all(Tarefa(tipo="extracao", documento_id=x.id, lote_id=lote.id) for x in docs)
@@ -247,7 +263,7 @@ def ver_revisao(id_: str, extracao_id: int | None = None) -> dict:
             "documento": {"id": doc.id, "nome": doc.nome, "paginas": doc.paginas, "tema_id": doc.tema_id},
             "extracao": {
                 "id": e.id, "ultima": e.id == ultima, "provedor": e.provedor, "modelo": e.modelo,
-                "versao_dicionario": e.dicionario.numero, "avisos": e.avisos, "custo_usd": e.custo_usd,
+                "enviado": e.enviado, "versao_dicionario": e.dicionario.numero, "avisos": e.avisos, "custo_usd": e.custo_usd,
                 "tokens_entrada": e.tokens_entrada, "tokens_saida": e.tokens_saida,
                 "segundos": e.segundos, "leituras": e.leituras, "criado_em": iso(e.criado_em),
                 "caracteres_usados": e.caracteres_usados, "caracteres_totais": e.caracteres_totais,

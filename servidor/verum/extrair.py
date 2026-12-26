@@ -6,6 +6,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from verum import catalogo, provedores
@@ -15,6 +16,16 @@ from verum.provedores import ErroDoProvedor, Pedido
 
 log = logging.getLogger(__name__)
 RESERVA = 4_000
+
+
+DIGITALIZADOS = ("ocr", "misto", "ocr_alheio", "sem_ocr")
+
+
+def vai_original(envio: str, provedor: str, origem_texto: str) -> bool:
+    """O modelo recebe o PDF, ou o texto lido neste computador?"""
+    if provedor == "demo":  # não enxerga: só procura rótulos no texto
+        return False
+    return envio == "original" or (envio == "digitalizados" and origem_texto in DIGITALIZADOS)
 
 
 @dataclass
@@ -42,9 +53,11 @@ def extrair(
     dicionario: dict, texto: str, *, provedor: str, modelo: str, esforco: str = "low",
     precos: dict | None = None, janelas: dict | None = None,
     ao_pagar: Callable[[int, int], None] = lambda entrada, saida: None,
-    parcial: Parcial | None = None,
+    parcial: Parcial | None = None, arquivo: Path | None = None,
 ) -> Resultado:
-    """``ao_pagar`` recebe os tokens de cada resposta cobrada, inclusive a que não serviu."""
+    """Com ``arquivo``, o modelo lê o PDF, e ``texto`` só serve para conferir as citações.
+
+    ``ao_pagar`` recebe os tokens de cada resposta cobrada, inclusive a que não serviu."""
     inicio = time.monotonic()
     parcial = parcial or Parcial()
     r = parcial.resultado
@@ -57,18 +70,22 @@ def extrair(
         if quais in parcial.lidos:
             return parcial.lidos[quais]
         reserva = RESERVA + int(esquema.tamanho(esquema.para_transporte(parte)) / CARACTERES_POR_TOKEN)
-        corte = cortar(texto, janela=janela, reserva=reserva)
-        r.caracteres_usados = min(r.caracteres_usados, corte.usados)
-        pedido = Pedido(
-            modelo=modelo, sistema=instrucoes.SISTEMA,
-            mensagem=instrucoes.mensagem_do_documento(corte.texto),
-            esquema=parte, esforco=esforco, livre=livre,
-        )
+        if arquivo:
+            sistema, mensagem = instrucoes.SISTEMA_ORIGINAL, instrucoes.PEDIDO_DO_ORIGINAL
+        else:
+            corte = cortar(texto, janela=janela, reserva=reserva)
+            r.caracteres_usados = min(r.caracteres_usados, corte.usados)
+            sistema, mensagem = instrucoes.SISTEMA, instrucoes.mensagem_do_documento(corte.texto)
+        pedido = Pedido(modelo=modelo, sistema=sistema, mensagem=mensagem, esquema=parte,
+                        esforco=esforco, livre=livre, arquivo=arquivo)
         try:
             resposta = _com_esforco_opcional(provedor, pedido)
         except ErroDoProvedor as e:
             if any(e.tokens):
                 ao_pagar(*e.tokens)
+            if arquivo and e.tipo == "configuracao":
+                raise ErroDoProvedor("configuracao", f"{e.mensagem} O modelo pode não aceitar PDF: "
+                                     "tente outro, ou a leitura por texto, em Configurações.") from e
             if e.tipo != "complexidade" or livre:
                 raise
             # o provedor não engoliu o dicionário: primeiro em pedaços, e o pedaço que
@@ -101,7 +118,7 @@ def extrair(
         juntos |= ler(parte)
     # na ordem do dicionário, qualquer que tenha sido a ordem das leituras
     r.saida = {n: juntos.get(n) for n in dicionario["properties"] if n in juntos}
-    citacao.conferir_saida(r.saida, texto)
+    citacao.conferir_saida(r.saida, texto, original=arquivo is not None)
     if r.caracteres_usados < r.caracteres_totais:
         pct = 100 * r.caracteres_usados / r.caracteres_totais
         r.avisos.insert(
@@ -124,11 +141,16 @@ def _com_esforco_opcional(provedor: str, pedido: Pedido) -> provedores.Resposta:
         raise
 
 
-def estimar_tokens(dicionario: dict, caracteres: int, provedor: str) -> tuple[int, int]:
-    """Entrada e saída esperadas, arredondadas para cima."""
+TOKENS_POR_PAGINA = {"openai": 3_500, "anthropic": 5_000, "gemini": 1_500, "compativel": 3_000}
+"""PDF original, para cima: imagem da página mais o texto que houver nela."""
+
+
+def estimar_tokens(dicionario: dict, caracteres: int, provedor: str, *, paginas: int = 0) -> tuple[int, int]:
+    """Entrada e saída esperadas, arredondadas para cima. Com ``paginas``, é o PDF que vai."""
     leituras = esquema.leituras_por_documento(dicionario, provedor)
     tamanho = esquema.tamanho(esquema.para_transporte(dicionario))
-    entrada = int(leituras * (caracteres / CARACTERES_POR_TOKEN + 600) + tamanho / CARACTERES_POR_TOKEN)
+    lido = paginas * TOKENS_POR_PAGINA.get(provedor, 5_000) if paginas else caracteres / CARACTERES_POR_TOKEN
+    entrada = int(leituras * (lido + 600) + tamanho / CARACTERES_POR_TOKEN)
     explicadas = tamanho and str(dicionario).count("__explicacao")
     saida = 1_000 * leituras + 30 * len(esquema.variaveis(dicionario)) + 80 * explicadas
     return entrada, saida

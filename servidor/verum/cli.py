@@ -127,7 +127,7 @@ def _tudo_entrou(saida: list[dict]) -> list[dict]:
 def _extrair(a: argparse.Namespace) -> Any:
     t = _tema(a)
     pedido = {"tema_id": t["id"], "documentos": a.documento or ("todos" if a.todos else "pendentes")}
-    pedido |= {k: v for k, v in (("provedor", a.provedor), ("modelo", a.modelo)) if v}
+    pedido |= {k: v for k, v in (("provedor", a.provedor), ("modelo", a.modelo), ("envio", a.envio)) if v}
     estimativa = _api(a, "POST", "/lotes/estimar", json=pedido)
     if a.estimar:
         return estimativa
@@ -254,6 +254,8 @@ def _argumentos() -> argparse.ArgumentParser:
     c.add_argument("--todos", action="store_true", help="refaz também os já extraídos")
     c.add_argument("--provedor")
     c.add_argument("--modelo")
+    c.add_argument("--envio", choices=["texto", "digitalizados", "original"],
+                   help="o que o modelo recebe: o texto (com OCR), o PDF só dos digitalizados, ou o PDF de todos")
     c.add_argument("--estimar", action="store_true", help="só mostra o custo previsto")
     c.add_argument("--esperar", action="store_true", help="só volta quando terminar")
     c.add_argument("--limite", type=int, default=3600, help="segundos de espera")

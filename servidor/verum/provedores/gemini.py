@@ -3,7 +3,15 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
+from verum.provedores.base import (
+    TEMPO_LIMITE,
+    ErroDoProvedor,
+    Pedido,
+    Resposta,
+    cobrados,
+    ler_json,
+    pdf_em_base64,
+)
 
 
 def _cliente(c: Credencial):
@@ -14,6 +22,13 @@ def _cliente(c: Credencial):
         api_key=c.chave,
         http_options=types.HttpOptions(timeout=int(TEMPO_LIMITE * 1000), base_url=c.url or None),
     )
+
+
+def _conteudo(p: Pedido):
+    if not p.arquivo:
+        return p.mensagem
+    pdf = {"mime_type": "application/pdf", "data": pdf_em_base64(p.arquivo, paginas_maximas=1000)}
+    return [{"role": "user", "parts": [{"inline_data": pdf}, {"text": p.mensagem}]}]
 
 
 def chamar(p: Pedido, c: Credencial) -> Resposta:
@@ -30,7 +45,7 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
     # o cliente precisa de um nome: solto numa expressão, o coletor de lixo o fecha
     # no meio da chamada
     cliente = _cliente(c)
-    r = cliente.models.generate_content(model=p.modelo, contents=p.mensagem, config=config)
+    r = cliente.models.generate_content(model=p.modelo, contents=_conteudo(p), config=config)
     u = r.usage_metadata
     entrada = (u.prompt_token_count or 0) if u else 0
     saida = ((u.candidates_token_count or 0) + (u.thoughts_token_count or 0)) if u else 0

@@ -3,7 +3,15 @@ from __future__ import annotations
 from verum.chaves import Credencial
 from verum.nucleo.esquema import para_transporte
 from verum.nucleo.instrucoes import esquema_no_texto
-from verum.provedores.base import TEMPO_LIMITE, ErroDoProvedor, Pedido, Resposta, cobrados, ler_json
+from verum.provedores.base import (
+    TEMPO_LIMITE,
+    ErroDoProvedor,
+    Pedido,
+    Resposta,
+    cobrados,
+    ler_json,
+    pdf_em_base64,
+)
 
 SAIDA_MAXIMA = 64_000
 
@@ -12,6 +20,16 @@ def _cliente(c: Credencial):
     from anthropic import Anthropic
 
     return Anthropic(api_key=c.chave, base_url=c.url or None, timeout=TEMPO_LIMITE, max_retries=1)
+
+
+def _conteudo(p: Pedido):
+    if not p.arquivo:
+        return p.mensagem
+    return [
+        {"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                        "data": pdf_em_base64(p.arquivo, paginas_maximas=600)}},
+        {"type": "text", "text": p.mensagem},
+    ]
 
 
 def chamar(p: Pedido, c: Credencial) -> Resposta:
@@ -30,7 +48,7 @@ def chamar(p: Pedido, c: Credencial) -> Resposta:
         model=p.modelo,
         max_tokens=SAIDA_MAXIMA,
         system=sistema,
-        messages=[{"role": "user", "content": p.mensagem}],
+        messages=[{"role": "user", "content": _conteudo(p)}],
         **extra,
     ) as fluxo:
         r = fluxo.get_final_message()

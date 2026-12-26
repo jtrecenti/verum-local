@@ -6,7 +6,7 @@ Guia para agentes de IA. A primeira parte é para instalar e usar o Verum AI. A 
 ### Regras
 
 - **Nunca peça a chave de API no chat, nem a leia, imprima ou grave em arquivo.** Peça para a pessoa colar em <http://localhost:8321/configuracoes>. O teste e o uso não precisam que você a veja.
-- **Extrair com modelo na nuvem gasta dinheiro e envia o texto dos documentos ao provedor.** Rode com `--estimar`, mostre o custo e espere o sim. O provedor `demo` é grátis, mas só entende os exemplos.
+- **Extrair com modelo na nuvem gasta dinheiro e envia os documentos ao provedor.** Vai o texto; com `--envio digitalizados` ou `original`, vai o arquivo PDF. Rode com `--estimar`, mostre o custo e espere o sim. O provedor `demo` é grátis, mas só entende os exemplos.
 - **Nunca apague `verum-dados`**, nem rode `docker compose down -v`, `git clean -fdx` ou `restaurar` sem a pessoa pedir. São os dados dela.
 - **Não aprove extrações em nome da pessoa.** A revisão é o que mede o acerto. Pode apontar o que parece errado.
 - **Não abra a porta para a rede.** O programa não tem senha. Mantenha `127.0.0.1` no `compose.yaml`.

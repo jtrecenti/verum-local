@@ -12,6 +12,7 @@ PADROES: dict[str, Any] = {
     "provedor": "",
     "modelo": "",
     "esforco": "low",
+    "envio": "texto",
     "paralelismo": 4,
     "teto_mensal_usd": 10.0,
     "precos": {},

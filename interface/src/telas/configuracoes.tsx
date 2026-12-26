@@ -139,6 +139,31 @@ function ModeloPadrao({ d, salvo, aoSalvar }: { d: Dados; salvo: boolean; aoSalv
   );
 }
 
+const ENVIOS: { id: Preferencias["envio"]; nome: string; dica: string }[] = [
+  { id: "texto", nome: "Só o texto, com OCR", dica: "O texto é lido no seu computador, e o OCR reconhece as páginas digitalizadas. O PDF não sai daqui. É o único modo que serve para qualquer modelo." },
+  { id: "digitalizados", nome: "PDF original nos digitalizados, sem OCR", dica: "Quem lê a imagem é o modelo. Costuma acertar mais em cópia ruim, carimbo e manuscrito. Os PDFs que já têm texto seguem como texto." },
+  { id: "original", nome: "PDF original em todos", dica: "Para quando tabelas, figuras ou a posição na página importam. Costuma custar mais." },
+];
+
+function Leitura({ d }: { d: Dados }) {
+  const qc = useQueryClient();
+  const salvar = useMutation({ mutationFn: (envio: Preferencias["envio"]) => api("/configuracoes", { metodo: "PATCH", corpo: { envio } }), onSuccess: () => qc.invalidateQueries(), onError: () => setAtual(d.preferencias.envio) });
+  const [atual, setAtual] = useState(d.preferencias.envio);
+  return (
+    <fieldset>
+      <legend className="mb-3">O que o modelo recebe de cada documento</legend>
+      <div className="space-y-3">{ENVIOS.map((e) => (
+        <label key={e.id} className="flex cursor-pointer gap-3">
+          <input type="radio" name="envio" className="mt-1.5 shrink-0 self-start" checked={atual === e.id} onChange={() => { setAtual(e.id); salvar.mutate(e.id); }} aria-describedby={`envio-${e.id}`} />
+          <span><strong className="font-medium">{e.nome}</strong><br /><span id={`envio-${e.id}`} className="text-sm text-suave">{e.dica}</span></span>
+        </label>))}</div>
+      {atual !== "texto" && <p className="mt-3 text-sm text-suave">O modelo precisa aceitar PDF. Cada arquivo pode ter até 45 MB. Em página que é só imagem, o trecho citado não fica marcado: confira olhando a página.</p>}
+      {salvar.isSuccess && <p role="status" className="mt-3 flex items-center gap-1 text-certo"><CheckCircle2 className="size-4" aria-hidden />Salvo. Vale para as próximas extrações.</p>}
+      <Erro erro={salvar.error} />
+    </fieldset>
+  );
+}
+
 function Limites({ d }: { d: Dados }) {
   const qc = useQueryClient();
   const [teto, setTeto] = useState(valorEmTexto(d.preferencias.teto_mensal_usd));
@@ -260,6 +285,7 @@ export function Configuracoes() {
       <Cabecalho titulo="Configurações" />
       <Secao titulo="Chaves de API" passeio="chaves" descricao="Você usa a sua própria conta e paga direto ao provedor."><ul className="divide-y divide-linha">{d.provedores.filter((p) => p.chave).map((p) => <Chave key={p.id} p={p} />)}</ul></Secao>
       <Secao titulo="Modelo padrão" passeio="modelo" descricao="Usado nas extrações, na montagem do dicionário e nas regras."><ModeloPadrao key={`${d.preferencias.provedor}:${d.preferencias.modelo}`} d={d} salvo={salvo} aoSalvar={setSalvo} /></Secao>
+      <Secao titulo="Leitura dos documentos" passeio="leitura" descricao="Com OCR ou com o arquivo original."><Leitura d={d} /></Secao>
       <Secao titulo="Limites" passeio="limites"><Limites d={d} /></Secao>
       <Secao titulo="Armazenamento" passeio="armazenamento" descricao="Onde estão os seus dados e como não perdê-los."><Dados_ /></Secao>
       {d.temas > 0 && <Secao titulo="Temas"><Temas /></Secao>}

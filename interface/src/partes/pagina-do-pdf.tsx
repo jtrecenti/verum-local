@@ -6,9 +6,9 @@ import { Aviso, Botao, Erro } from "@/partes/basicos";
 
 type Caixa = { x: number; y: number; largura: number; altura: number };
 
-/** A página do PDF como imagem, com o trecho citado marcado; ou o texto que o modelo leu. */
-export function PaginaDoPdf({ documento, paginas, pagina, trecho, aoMudar }: {
-  documento: string; paginas: number; pagina: number; trecho: string; aoMudar: (n: number) => void;
+/** A página do PDF como imagem, com o trecho citado marcado; ou o texto lido neste computador. */
+export function PaginaDoPdf({ documento, paginas, pagina, trecho, original, aoMudar }: {
+  documento: string; paginas: number; pagina: number; trecho: string; original: boolean; aoMudar: (n: number) => void;
 }) {
   const [zoom, setZoom] = useState(1);
   const [modo, setModo] = useState<"imagem" | "texto">("imagem");
@@ -60,7 +60,7 @@ export function PaginaDoPdf({ documento, paginas, pagina, trecho, aoMudar }: {
         ) : <>
           <div className="mx-auto mb-3 max-w-3xl text-sm">
             {pedido && reler.isSuccess ? <Aviso>Lendo de novo a partir da imagem. Quando terminar, extraia o documento outra vez.</Aviso>
-              : <p className="flex flex-wrap items-center gap-3">Este é o texto que o modelo recebe. Se estiver embaralhado: <Botao pequeno ocupado={pedido && reler.isPending} onClick={() => reler.mutate(documento)}>Ler de novo pela imagem</Botao></p>}
+              : <p className="flex flex-wrap items-center gap-3">{original ? "O modelo leu o PDF original. Este texto serve só para conferir as citações." : "Este é o texto que o modelo recebe. Se estiver embaralhado:"} <Botao pequeno ocupado={pedido && reler.isPending} onClick={() => reler.mutate(documento)}>Ler de novo pela imagem</Botao></p>}
             <Erro erro={pedido && reler.error} />
           </div>
           <pre className="mx-auto max-w-3xl bg-white p-6 font-sans leading-relaxed whitespace-pre-wrap shadow-md">

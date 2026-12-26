@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from verum import armazenamento, banco, copias, gastos, preferencias, texto
 from verum.config import nucleos
-from verum.extrair import Parcial, Resultado, extrair
+from verum.extrair import Parcial, Resultado, extrair, vai_original
 from verum.modelos import Avaliacao, Documento, Extracao, Lote, Tarefa, agora
 from verum.nucleo.esquema import mesma_pergunta
 from verum.nucleo.revisao import achatar, derivar
@@ -206,18 +206,29 @@ class Fila:
                 )
 
     # ---------------------------------------------------------------- texto
+    @staticmethod
+    def _precisa_de_ocr(s: Session, t: Tarefa) -> bool:
+        """Se o modelo vai receber o PDF, reconhecer as imagens aqui seria tempo jogado fora."""
+        p = preferencias.todas(s)
+        if t.forcar_ocr or not vai_original(p["envio"], p["provedor"], "sem_ocr"):
+            return True
+        esperando = s.scalars(
+            select(Lote).join(Tarefa, Tarefa.lote_id == Lote.id)
+            .where(Tarefa.documento_id == t.documento_id, Tarefa.estado.in_(ABERTAS)))
+        return any(not vai_original(x.envio, x.provedor, "sem_ocr") for x in esperando)
+
     def _ler_texto(self, id_: int) -> None:
         with banco.escrever() as s:
             t = self._tarefa(s, id_)
             if t is None:
                 return None
-            doc_id, forcar = t.documento_id, t.forcar_ocr
+            doc_id, forcar, com_ocr = t.documento_id, t.forcar_ocr, self._precisa_de_ocr(s, t)
             t.documento.situacao_texto = "lendo"
         arquivo = armazenamento.pdf(doc_id)
         if arquivo is None:
             return self._terminar_mal(id_, "O arquivo PDF não está mais na pasta de dados.")
         try:
-            lido = texto.ler(arquivo, forcar_ocr=forcar, parar=self._parar.is_set)
+            lido = texto.ler(arquivo, forcar_ocr=forcar, com_ocr=com_ocr, parar=self._parar.is_set)
         except InterruptedError:
             return None  # desligando: ao ligar de novo, volta para a fila
         except texto.PdfRuim as e:
@@ -241,13 +252,16 @@ class Fila:
                 return None
             lote, prefs = t.lote, preferencias.todas(s)
             doc_id, esquema = t.documento_id, lote.dicionario.esquema
+            original = vai_original(lote.envio, lote.provedor, t.documento.origem_texto)
+            falta_ocr = not original and t.documento.origem_texto == "sem_ocr"
             if motivo := gastos.teto_atingido(s, lote.provedor, lote.modelo):
                 t.estado = "pendente"
                 interromper(s, lote.id, motivo)
                 return None
 
         lido = armazenamento.ler_texto(doc_id)
-        if not lido:
+        arquivo = armazenamento.pdf(doc_id) if original else None
+        if not lido or falta_ocr or (original and arquivo is None):
             return self._sem_texto(id_)
 
         def pagar(entrada: int, saida: int) -> None:
@@ -261,16 +275,17 @@ class Fila:
                 esquema, lido, provedor=lote.provedor,
                 modelo=lote.modelo, esforco=lote.esforco, precos=prefs["precos"],
                 janelas=prefs["janelas"], ao_pagar=pagar,
+                arquivo=arquivo,
                 parcial=self._meias.setdefault(meia, Parcial()),
             )
         except ErroDoProvedor as e:
             if not self._tratar_erro(id_, e):
                 self._meias.pop(meia, None)
             return None
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             self._meias.pop(meia, None)
             return self._terminar_mal(id_, str(e))
-        self._insistir(lambda: self._gravar_extracao(id_, doc_id, lote, esquema, r))
+        self._insistir(lambda: self._gravar_extracao(id_, doc_id, lote, esquema, r, "original" if original else "texto"))
         self._meias.pop(meia, None)
         return None
 
@@ -290,14 +305,15 @@ class Fila:
             self._terminar_mal(id_, "O PDF e o texto deste documento não estão na pasta de dados. "
                                     "Envie o arquivo de novo.")
 
-    def _gravar_extracao(self, id_: int, doc_id: str, lote: Lote, esquema: dict, r: Resultado) -> None:
+    def _gravar_extracao(self, id_: int, doc_id: str, lote: Lote, esquema: dict, r: Resultado,
+                         enviado: str) -> None:
         with banco.escrever() as s:
             t = self._tarefa(s, id_)
             if t is None:
                 return
             nova = Extracao(
                 documento_id=doc_id, dicionario_id=lote.dicionario_id, provedor=lote.provedor,
-                modelo=lote.modelo, saida=r.saida, avisos=r.avisos[:200], leituras=r.leituras,
+                modelo=lote.modelo, enviado=enviado, saida=r.saida, avisos=r.avisos[:200], leituras=r.leituras,
                 tokens_entrada=r.tokens_entrada, tokens_saida=r.tokens_saida,
                 custo_usd=r.custo_usd, caracteres_usados=r.caracteres_usados,
                 caracteres_totais=r.caracteres_totais, segundos=r.segundos,
