@@ -1,3 +1,5 @@
 :root { --md-primary-fg-color: #0e2b47; --md-primary-fg-color--light: #1a3d60; --md-primary-fg-color--dark: #0a2036; --md-accent-fg-color: #20618a; --md-typeset-a-color: #20618a; }
 [data-md-color-scheme="slate"] { --md-hue: 210; --md-typeset-a-color: #7dbfe6; --md-accent-fg-color: #f6a13f; }
 .md-typeset img[src*="imagens/"] { border: 1px solid var(--md-default-fg-color--lightest); border-radius: .4rem; }
+.md-typeset .video { aspect-ratio: 16 / 9; }
+.md-typeset .video iframe { width: 100%; height: 100%; border: 0; border-radius: .4rem; }

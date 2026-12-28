@@ -1,5 +1,9 @@
 # Primeiro projeto
 
+O vídeo mostra o caminho inteiro, com os mesmos exemplos do passo a passo abaixo.
+
+<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/8JDAx_NTG1o" title="Verum AI em dois minutos" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+
 ## Com os exemplos, sem gastar nada
 
 1. Abra <http://localhost:8321> e clique em **Carregar exemplos**.

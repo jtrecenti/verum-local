@@ -9,7 +9,6 @@ strict: true
 theme:
   name: material
   language: pt-BR
-  custom_dir: docs-tema
   logo: imagens/icone.svg
   favicon: imagens/icone.svg
   font: { text: Roboto, code: Roboto Mono }

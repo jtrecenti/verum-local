@@ -27,9 +27,6 @@ docker compose up -d --build
 
 A primeira vez baixa e monta a imagem, o que leva alguns minutos. Quando terminar, abra <http://localhost:8321>.
 
-!!! note "Enquanto o repositório for privado"
-    O `git clone` pede acesso. Com o [GitHub CLI](https://cli.github.com/), use `gh repo clone jtrecenti/verum-local`.
-
 ## Conferir
 
 ```bash

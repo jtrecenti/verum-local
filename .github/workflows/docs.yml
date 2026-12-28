@@ -2,9 +2,9 @@ name: Documentação
 on:
   push:
     branches: [main]
-    paths: [docs/**, docs-tema/**, mkdocs.yml, AGENTS.md, .github/workflows/docs.yml]
+    paths: [docs/**, mkdocs.yml, AGENTS.md, .github/workflows/docs.yml]
   pull_request:
-    paths: [docs/**, docs-tema/**, mkdocs.yml, AGENTS.md]
+    paths: [docs/**, mkdocs.yml, AGENTS.md]
   workflow_dispatch:
 permissions: { contents: read }
 

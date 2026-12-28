@@ -9,6 +9,7 @@ Segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o [version
 - Preço e janela de modelos novos são procurados em tabelas públicas.
 - Documento extraído aparece como **Processado**, porque revisar é opcional. No Painel, **Não revisado**.
 - O modelo pode receber o PDF original, sem OCR, só nos digitalizados ou em todos.
+- Repositório aberto ao público, com licença MIT, e vídeo de demonstração na documentação.
 - O OCR endireita página deitada.
 - A aba Conferência virou **Inconsistências**.
 
