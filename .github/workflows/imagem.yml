@@ -1,5 +1,5 @@
 name: Imagem
-# Só roda quando alguém pede. A imagem nasce privada no GHCR, como o repositório.
+# Só roda quando alguém pede. Confira no GHCR se o pacote ficou público.
 on:
   workflow_dispatch:
     inputs:

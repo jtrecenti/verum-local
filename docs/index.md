@@ -6,6 +6,10 @@ Ele roda no seu computador, sem cadastro e sem senha. A chave de IA é sua, e os
 
 ![Tela de revisão: a página do PDF com o trecho marcado, ao lado das variáveis extraídas](imagens/revisao.png)
 
+## Em dois minutos
+
+<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/8JDAx_NTG1o" title="Verum AI em dois minutos" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+
 ## Como funciona
 
 ```mermaid

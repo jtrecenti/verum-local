@@ -11,6 +11,8 @@ Você diz o que quer saber de cada documento. Um modelo de IA preenche, você co
 
 ![Revisão: a página do PDF com o trecho marcado, ao lado das variáveis extraídas](docs/imagens/revisao.png)
 
+**[Ver o vídeo de dois minutos](https://youtu.be/8JDAx_NTG1o)**
+
 ## Começar
 
 Só precisa do [Docker](https://docs.docker.com/get-started/get-docker/).
